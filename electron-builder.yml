@@ -1,0 +1,38 @@
+appId: app.sshore.sftp
+productName: Sshore
+copyright: Copyright © 2026 Sshore
+directories:
+  buildResources: resources
+  output: release
+files:
+  - out/**/*
+  - package.json
+# Fenster-Icon für Windows/Linux (wird zur Laufzeit geladen, siehe src/main/index.ts)
+extraResources:
+  - { from: resources/icon.png, to: icon.png }
+asarUnpack:
+  - '**/*.node'
+npmRebuild: false
+# Veröffentlichung läuft über den GitHub-Workflow, nicht über electron-builder
+publish: null
+mac:
+  category: public.app-category.developer-tools
+  icon: resources/icon.png
+  target:
+    - { target: dmg, arch: [arm64, x64] }
+    - { target: zip, arch: [arm64, x64] }
+win:
+  icon: resources/icon.png
+  target:
+    - { target: nsis, arch: [x64] }
+    - { target: portable, arch: [x64] }
+nsis:
+  oneClick: false
+  allowToChangeInstallationDirectory: true
+linux:
+  icon: resources/icon.png
+  category: Network
+  target:
+    - AppImage
+    - deb
+  maintainer: Sshore

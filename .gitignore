@@ -1,0 +1,26 @@
+# Abhängigkeiten & Build-Ausgaben
+node_modules
+out
+dist
+release
+coverage
+*.tsbuildinfo
+
+# Betriebssystem / Editoren
+.DS_Store
+Thumbs.db
+.idea
+.vscode/*
+!.vscode/extensions.json
+
+# Logs & lokale Konfiguration
+*.log
+.env
+.env.*
+!.env.demo
+# Lokale Claude-Code-Dateien (Einstellungen, launch.json)
+.claude/
+
+# Daten des lokalen SFTP-Testservers (nur hello.txt ist versioniert)
+docker/sftp-data/*
+!docker/sftp-data/hello.txt

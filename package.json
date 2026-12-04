@@ -1,0 +1,73 @@
+{
+  "name": "sshore",
+  "productName": "Sshore",
+  "version": "0.1.0",
+  "description": "Moderner SFTP/SSH-Dateimanager für macOS, Windows und Linux",
+  "main": "./out/main/index.js",
+  "author": "rene-herrmann",
+  "license": "MIT",
+  "private": true,
+  "scripts": {
+    "dev": "electron-vite dev",
+    "build": "electron-vite build",
+    "preview": "electron-vite preview",
+    "build:demo": "electron-vite build --mode demo",
+    "typecheck": "tsc -p tsconfig.node.json --noEmit && tsc -p tsconfig.web.json --noEmit",
+    "test": "vitest run",
+    "sftp:up": "docker compose up -d",
+    "sftp:down": "docker compose down",
+    "dist:mac": "npm run build && electron-builder --mac",
+    "dist:win": "npm run build && electron-builder --win",
+    "dist:linux": "npm run build && electron-builder --linux",
+    "dist:linux:docker": "docker run --rm -v \"$PWD\":/project -w /project electronuserland/builder:latest /bin/bash -c \"npm ci && npm run dist:linux\"",
+    "dist:win:docker": "docker run --rm -v \"$PWD\":/project -w /project electronuserland/builder:wine /bin/bash -c \"npm ci && npm run dist:win\"",
+    "lint": "biome lint .",
+    "format": "biome format --write .",
+    "format:check": "biome format .",
+    "check": "biome check .",
+    "test:unit": "vitest run tests/unit",
+    "verify": "npm run check && npm run typecheck && npm test"
+  },
+  "dependencies": {
+    "ssh2": "^1.17.0"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.6.10",
+    "@types/node": "^26.6.11",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "@types/ssh2": "^1.15.6",
+    "@vitejs/plugin-react": "^6.3.0",
+    "@xterm/addon-fit": "^0.11.0",
+    "@xterm/xterm": "^6.0.0",
+    "electron": "^45.5.0",
+    "electron-builder": "^26.18.0",
+    "electron-vite": "^6.0.0",
+    "lucide-react": "^1.85.0",
+    "monaco-editor": "^0.58.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.0",
+    "vitest": "^4.1.12",
+    "zustand": "^5.1.0"
+  },
+  "homepage": "https://github.com/rene-herrmann/Sshore#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/rene-herrmann/Sshore.git"
+  },
+  "bugs": {
+    "url": "https://github.com/rene-herrmann/Sshore/issues"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "keywords": [
+    "sftp",
+    "ssh",
+    "file-manager",
+    "electron",
+    "winscp"
+  ]
+}

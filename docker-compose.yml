@@ -1,0 +1,12 @@
+# Lokaler SFTP-Testserver für die Entwicklung:  docker compose up -d
+# Verbinden mit: Host 127.0.0.1, Port 2222, Benutzer "demo", Passwort "demo"
+# Der Port ist bewusst nur an localhost gebunden (schwaches Passwort!).
+services:
+  sftp:
+    image: atmoz/sftp:alpine
+    container_name: sshore-test-sftp
+    ports:
+      - '127.0.0.1:2222:22'
+    command: demo:demo:1001:100:upload
+    volumes:
+      - ./docker/sftp-data:/home/demo/upload
