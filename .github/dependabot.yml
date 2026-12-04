@@ -1,14 +1,19 @@
 version: 2
 updates:
+  # Je Ökosystem höchstens ein gesammelter PR pro Monat (statt eines PRs je Paket)
   - package-ecosystem: npm
     directory: /
     schedule:
-      interval: weekly
-    open-pull-requests-limit: 5
+      interval: monthly
+    open-pull-requests-limit: 1
     groups:
-      dev-tooling:
-        patterns: ['@biomejs/*', 'vitest', 'vite', 'electron-vite', '@vitejs/*']
+      npm:
+        patterns: ['*']
   - package-ecosystem: github-actions
     directory: /
     schedule:
-      interval: weekly
+      interval: monthly
+    open-pull-requests-limit: 1
+    groups:
+      actions:
+        patterns: ['*']
