@@ -1,6 +1,6 @@
 import { chmodSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('electron', () => ({ app: { getPath: () => tmpdir() }, safeStorage: {}, shell: {}, BrowserWindow: { getAllWindows: () => [] } }))
@@ -69,10 +69,12 @@ describe('resolveRemoteDir', () => {
 
 describe('resolveLocalDir', () => {
   it('erweitert ~ und lässt andere Pfade unverändert', () => {
-    expect(resolveLocalDir('~', '/Users/ben')).toBe('/Users/ben')
-    expect(resolveLocalDir(' ~/Projekte ', '/Users/ben')).toMatch(/Projekte$/)
-    expect(resolveLocalDir('/srv/a', '/Users/ben')).toBe('/srv/a')
-    expect(resolveLocalDir('Projekte', '/Users/ben')).toBe('/Users/ben/Projekte')
+    // `resolve` macht die Erwartung plattformunabhängig (unter Windows kommt ein Laufwerksbuchstabe hinzu)
+    const home = resolve('/Users/ben')
+    expect(resolveLocalDir('~', home)).toBe(home)
+    expect(resolveLocalDir(' ~/Projekte ', home)).toBe(join(home, 'Projekte'))
+    expect(resolveLocalDir('/srv/a', home)).toBe(resolve('/srv/a'))
+    expect(resolveLocalDir('Projekte', home)).toBe(join(home, 'Projekte'))
   })
 })
 
