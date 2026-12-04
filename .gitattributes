@@ -1,0 +1,5 @@
+# Zeilenenden immer LF (Biome/Formatierung; unter Windows sonst CRLF durch autocrlf)
+* text=auto eol=lf
+*.png binary
+*.ico binary
+*.icns binary
