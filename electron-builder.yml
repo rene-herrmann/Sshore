@@ -16,6 +16,9 @@ npmRebuild: false
 # Veröffentlichung läuft über den GitHub-Workflow, nicht über electron-builder
 publish: null
 mac:
+  # Ad-hoc-Signatur (ohne Apple-Entwicklerkonto): ohne gültige Signatur meldet macOS die App als „beschädigt“
+  identity: '-'
+  hardenedRuntime: false
   category: public.app-category.developer-tools
   icon: resources/icon.png
   target:
