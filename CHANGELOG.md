@@ -4,7 +4,9 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionier
 
 ## [Unveröffentlicht]
 
-Erste Version von **Sshore**.
+## [0.1.0] – 2026-12-04 (Initial preview version)
+
+Erste Vorschau von **Sshore**. Noch ohne Signierung/Notarisierung; ungetestet auf echten Windows-/macOS-Installationen.
 
 ### Hinzugefügt
 - Verbindungsmanager mit Profilen, Lesezeichen, Passwort-, Schlüssel- und Tastatur-interaktiver Anmeldung sowie Host-Key-Prüfung.
