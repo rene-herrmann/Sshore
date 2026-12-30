@@ -46,6 +46,8 @@ jobs:
   package:
     name: Package (${{ matrix.os }})
     needs: check
+    # Packaging only on main, pull requests run just the checks
+    if: github.event_name == 'push'
     strategy:
       fail-fast: false
       matrix:

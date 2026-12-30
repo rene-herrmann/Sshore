@@ -68,7 +68,7 @@ The Docker server (`npm run sftp:up`) is meant for manual testing (password logi
 | Windows | `npm run dist:win` | natively or `npm run dist:win:docker` (Wine image) |
 | Linux | `npm run dist:linux` | natively or `npm run dist:linux:docker` (AppImage + deb) |
 
-Artifacts end up in `release/`. CI (`.github/workflows/ci.yml`) checks every push/PR and builds packages for all three platforms.
+Artifacts end up in `release/`. CI (`.github/workflows/ci.yml`) checks every push to `main` and every PR; packages for all three platforms are built on `main` only.
 A release is created by a version tag (`git tag v0.2.0 && git push origin v0.2.0`): `.github/workflows/release.yml` builds the packages and creates a draft GitHub release.
 Signing/notarization (macOS) and code signing (Windows) are not configured, so unsigned builds trigger warnings from Gatekeeper or SmartScreen.
 
