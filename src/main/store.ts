@@ -5,9 +5,10 @@ import { dirname, join } from 'node:path'
 import { type AppSettings, DEFAULT_SETTINGS, type SiteInput, type SiteProfile } from '@shared/types'
 import { hostKey, normalizeSite } from '@shared/profile'
 import { sanitizeSettings } from '@shared/settings'
+import { msg } from '@shared/i18n'
 
 interface StoredProfile extends Omit<SiteProfile, 'hasSecret'> {
-  /** base64 des über safeStorage verschlüsselten Geheimnisses */
+  /** base64 of the secret encrypted via safeStorage */
   secret?: string
 }
 
@@ -23,13 +24,13 @@ class Store {
   private data: StoreData = { profiles: [], knownHosts: {}, settings: { ...DEFAULT_SETTINGS } }
   private file = ''
   private timer: NodeJS.Timeout | null = null
-  /** Serialisiert Schreibzugriffe, damit sich parallele flush()-Aufrufe nicht überlappen. */
+  /** Serializes writes so that parallel flush() calls do not overlap. */
   private writing: Promise<void> = Promise.resolve()
-  /** false, wenn die vorhandene Datei weder lesbar noch gesichert werden konnte: dann wird sie nicht überschrieben. */
+  /** false if the existing file could neither be read nor backed up: then it is not overwritten. */
   private persist = true
   private loadWarning: string | undefined
 
-  /** Hinweis auf ein Problem beim Laden (einmalig abholbar, damit die Oberfläche es anzeigen kann). */
+  /** Notice about a problem while loading (can be fetched once so the UI can show it). */
   takeLoadWarning(): string | undefined {
     const w = this.loadWarning
     this.loadWarning = undefined
@@ -42,12 +43,12 @@ class Store {
     try {
       text = await fs.readFile(this.file, 'utf8')
     } catch (e) {
-      if ((e as NodeJS.ErrnoException).code !== 'ENOENT') await this.setAside('nicht lesbar')
-      return // erste Ausführung (oder nicht lesbar): mit Defaults starten
+      if ((e as NodeJS.ErrnoException).code !== 'ENOENT') await this.setAside('unreadable')
+      return // first run (or unreadable): start with defaults
     }
     try {
       const raw: unknown = JSON.parse(text)
-      if (!isRecord(raw)) throw new Error('unerwartetes Format')
+      if (!isRecord(raw)) throw new Error('unexpected format')
       this.data = {
         profiles: Array.isArray(raw.profiles)
           ? (raw.profiles.filter((p) => isRecord(p) && typeof p.id === 'string') as unknown as StoredProfile[])
@@ -56,27 +57,27 @@ class Store {
         settings: sanitizeSettings(raw.settings)
       }
     } catch {
-      // Defekte Datei nicht stillschweigend überschreiben: beiseite legen, damit Profile gerettet werden können.
-      await this.setAside('defekt')
+      // Do not silently overwrite a broken file: put it aside so profiles can be rescued.
+      await this.setAside('corrupt')
     }
   }
 
   /**
-   * Die vorhandene Datei lässt sich nicht verwenden (defekt oder nicht lesbar). Sie wird beiseite geschoben, bevor das
-   * nächste Speichern sie ersetzt; Kopieren ginge bei fehlenden Leserechten nicht. Gelingt auch das Verschieben nicht,
-   * bleibt sie unangetastet und es wird in dieser Sitzung nichts gespeichert.
+   * The existing file cannot be used (corrupt or unreadable). It is moved aside before the
+   * next save replaces it; copying would fail without read permission. If moving fails too,
+   * it stays untouched and nothing is saved in this session.
    */
-  private async setAside(reason: 'defekt' | 'nicht lesbar'): Promise<void> {
-    const backup = `${this.file}.${reason === 'defekt' ? 'corrupt' : 'unreadable'}-${Date.now()}`
+  private async setAside(reason: 'corrupt' | 'unreadable'): Promise<void> {
+    const backup = `${this.file}.${reason}-${Date.now()}`
     const moved = await fs.rename(this.file, backup).then(
       () => true,
       () => false
     )
     if (moved) {
-      this.loadWarning = `Der Datenspeicher war ${reason} und wurde nach ${backup} verschoben. Profile und Einstellungen beginnen neu.`
+      this.loadWarning = msg().storeUnreadableMoved(reason === 'corrupt', backup)
     } else {
       this.persist = false
-      this.loadWarning = `Der Datenspeicher ist ${reason}. Änderungen an Profilen und Einstellungen werden in dieser Sitzung nicht gespeichert.`
+      this.loadWarning = msg().storeUnreadableKept(reason === 'corrupt')
     }
     console.error(`[sshore] ${this.loadWarning}`)
   }
@@ -84,7 +85,7 @@ class Store {
   private scheduleSave(): void {
     if (this.timer) clearTimeout(this.timer)
     this.timer = setTimeout(() => {
-      this.flush().catch((e) => console.error('[sshore] Speichern fehlgeschlagen:', e))
+      this.flush().catch((e) => console.error('[sshore] Saving failed:', e))
     }, 150)
   }
 
@@ -103,7 +104,7 @@ class Store {
     return this.writing
   }
 
-  // ---------- Profile ----------
+  // ---------- Profiles ----------
   private strip(p: StoredProfile): SiteProfile {
     const { secret, ...rest } = p
     return { ...rest, hasSecret: !!secret }
@@ -117,7 +118,7 @@ class Store {
     return this.data.profiles.find((p) => p.id === id)
   }
 
-  /** Sicheres Speichern ist nur mit einem echten Schlüsselbund möglich (nicht mit dem Klartext-Fallback unter Linux). */
+  /** Secure storage is only possible with a real keychain (not with the plaintext fallback on Linux). */
   canEncrypt(): boolean {
     if (!safeStorage.isEncryptionAvailable()) return false
     if (process.platform === 'linux') return safeStorage.getSelectedStorageBackend() !== 'basic_text'
@@ -136,7 +137,7 @@ class Store {
   saveProfile(input: SiteInput): SiteProfile {
     const site = normalizeSite(input)
     const existing = input.id ? this.getProfile(input.id) : undefined
-    // Ändert sich das Ziel (Host/Port/Benutzer), gilt das gespeicherte Geheimnis nicht mehr.
+    // If the destination (host/port/user) changes, the stored secret no longer applies.
     const sameTarget = !!existing && existing.host === site.host && existing.port === site.port && existing.username === site.username
     let secret = sameTarget ? existing?.secret : undefined
 
@@ -144,9 +145,7 @@ class Store {
       secret = undefined
     } else if (input.secret && input.saveSecret) {
       if (!this.canEncrypt()) {
-        throw new Error(
-          'Sicheres Speichern ist auf diesem System nicht verfügbar (kein Schlüsselbund gefunden). Das Passwort wird nicht gespeichert.'
-        )
+        throw new Error(msg().noKeychain)
       }
       secret = safeStorage.encryptString(input.secret).toString('base64')
     }
@@ -172,7 +171,7 @@ class Store {
   duplicateProfile(id: string): SiteProfile | undefined {
     const p = this.getProfile(id)
     if (!p) return undefined
-    const copy: StoredProfile = { ...p, id: randomUUID(), name: `${p.name} (Kopie)`, bookmarks: [...p.bookmarks] }
+    const copy: StoredProfile = { ...p, id: randomUUID(), name: msg().copyName(p.name), bookmarks: [...p.bookmarks] }
     this.data.profiles.push(copy)
     this.scheduleSave()
     return this.strip(copy)

@@ -32,21 +32,21 @@ beforeEach(() => {
 afterEach(() => rmSync(dir, { recursive: true, force: true }))
 
 describe('decodeText', () => {
-  it('liest UTF-8 inkl. Sonderzeichen und behält ein BOM', () => {
+  it('reads UTF-8 including special characters and keeps a BOM', () => {
     expect(decodeText(Buffer.from('Grüße 👋'))).toBe('Grüße 👋')
     expect(decodeText(Buffer.from('﻿x'))).toBe('﻿x')
   })
-  it('erkennt Binärdateien', () => {
+  it('recognizes binary files', () => {
     expect(looksBinary(Buffer.from([1, 2, 0, 3]))).toBe(true)
     expect(() => decodeText(Buffer.from([1, 2, 0, 3]))).toThrow('BINARY')
   })
-  it('lehnt Nicht-UTF-8 ab, statt es zu beschädigen', () => {
+  it('rejects non-UTF-8 instead of damaging it', () => {
     expect(() => decodeText(Buffer.from('Gr\xfc\xdfe', 'latin1'))).toThrow('NOT_UTF8')
   })
 })
 
 describe('dirModeFor', () => {
-  it('ergänzt das Ausführen-Bit, wo gelesen werden darf', () => {
+  it('adds the execute bit where reading is allowed', () => {
     expect(dirModeFor(0o644)).toBe(0o755)
     expect(dirModeFor(0o600)).toBe(0o700)
     expect(dirModeFor(0o000)).toBe(0o000)
@@ -54,23 +54,23 @@ describe('dirModeFor', () => {
 })
 
 describe('LocalFs.remove', () => {
-  it('verschiebt in den Papierkorb', async () => {
+  it('moves to the trash', async () => {
     electron.trashItem.mockResolvedValue(undefined)
     writeFileSync(join(dir, 'a.txt'), 'x')
     await fs.remove(join(dir, 'a.txt'), false)
     expect(electron.trashItem).toHaveBeenCalledOnce()
   })
 
-  it('löscht NICHT still dauerhaft, wenn der Papierkorb fehlt', async () => {
-    electron.trashItem.mockRejectedValue(new Error('kein Papierkorb'))
-    const f = join(dir, 'wichtig.txt')
+  it('does NOT delete permanently without notice if there is no trash', async () => {
+    electron.trashItem.mockRejectedValue(new Error('no trash'))
+    const f = join(dir, 'important.txt')
     writeFileSync(f, 'x')
     await expect(fs.remove(f, false)).rejects.toThrow(TRASH_UNAVAILABLE)
     expect(existsSync(f)).toBe(true)
   })
 
-  it('löscht dauerhaft nur auf ausdrücklichen Wunsch', async () => {
-    const d = join(dir, 'ordner')
+  it('deletes permanently only on explicit request', async () => {
+    const d = join(dir, 'folder')
     mkdirSync(join(d, 'sub'), { recursive: true })
     writeFileSync(join(d, 'sub', 'f'), 'x')
     await fs.remove(d, true, true)
@@ -80,7 +80,7 @@ describe('LocalFs.remove', () => {
 })
 
 describe('LocalFs.chmod', () => {
-  it.skipIf(!posix)('rekursiv: Ordner bleiben betretbar, Symlinks werden übersprungen', async () => {
+  it.skipIf(!posix)('recursive: folders stay accessible, symlinks are skipped', async () => {
     const root = join(dir, 'root')
     const outside = join(dir, 'outside.txt')
     writeFileSync(outside, 'x')
@@ -89,17 +89,17 @@ describe('LocalFs.chmod', () => {
     writeFileSync(join(root, 'a.txt'), 'x')
     writeFileSync(join(root, 'sub', 'b.txt'), 'x')
     symlinkSync(outside, join(root, 'link'))
-    symlinkSync(root, join(root, 'sub', 'loop')) // Zyklus
+    symlinkSync(root, join(root, 'sub', 'loop')) // cycle
 
     await fs.chmod(root, 0o640, true)
 
     expect(statSync(join(root, 'a.txt')).mode & 0o777).toBe(0o640)
     expect(statSync(join(root, 'sub', 'b.txt')).mode & 0o777).toBe(0o640)
     expect(statSync(join(root, 'sub')).mode & 0o777).toBe(0o750)
-    expect(statSync(outside).mode & 0o777).toBe(0o600) // Ziel des Symlinks unberührt
+    expect(statSync(outside).mode & 0o777).toBe(0o600) // symlink target untouched
   })
 
-  it.skipIf(!posix)('nicht rekursiv: setzt exakt den Modus', async () => {
+  it.skipIf(!posix)('not recursive: sets exactly the mode', async () => {
     const f = join(dir, 'f')
     writeFileSync(f, 'x')
     await fs.chmod(f, 0o600, false)
@@ -108,10 +108,10 @@ describe('LocalFs.chmod', () => {
 })
 
 describe('LocalFs.list', () => {
-  it('löst ~ auf', async () => {
+  it('resolves ~', async () => {
     expect((await fs.list('~')).path).toBe(homedir())
   })
-  it('liefert Einträge mit Typ und Größe', async () => {
+  it('returns entries with type and size', async () => {
     mkdirSync(join(dir, 'd'))
     writeFileSync(join(dir, 'f.txt'), 'abc')
     const l = await fs.list(dir)
@@ -122,69 +122,66 @@ describe('LocalFs.list', () => {
 })
 
 describe('LocalFs.readText / writeText', () => {
-  it('erkennt Konflikte über den erwarteten mtime', async () => {
+  it('detects conflicts via the expected mtime', async () => {
     const f = join(dir, 't.txt')
-    writeFileSync(f, 'eins')
+    writeFileSync(f, 'one')
     const t = await fs.readText(f)
-    await fs.writeText(f, 'zwei', t.mtime) // unverändert: ok
-    expect(readFileSync(f, 'utf8')).toBe('zwei')
-    await expect(fs.writeText(f, 'drei', t.mtime - 10_000)).rejects.toThrow('CONFLICT')
+    await fs.writeText(f, 'two', t.mtime) // unchanged: ok
+    expect(readFileSync(f, 'utf8')).toBe('two')
+    await expect(fs.writeText(f, 'three', t.mtime - 10_000)).rejects.toThrow('CONFLICT')
   })
-  it('schreibt atomar: keine .part-Reste, Rechte der Originaldatei bleiben erhalten', async () => {
+  it('writes atomically: no .part leftovers, permissions of the original file are kept', async () => {
     const f = join(dir, 'mode.txt')
-    writeFileSync(f, 'alt')
+    writeFileSync(f, 'old')
     if (posix) chmodSync(f, 0o640)
-    await fs.writeText(f, 'neu')
-    expect(readFileSync(f, 'utf8')).toBe('neu')
+    await fs.writeText(f, 'new')
+    expect(readFileSync(f, 'utf8')).toBe('new')
     if (posix) expect(statSync(f).mode & 0o777).toBe(0o640)
     expect(readdirSync(dir).filter((n) => n.endsWith('.part'))).toEqual([])
   })
-  it('legt fehlende Dateien an und lässt bei einem Fehler das Original unberührt', async () => {
-    const f = join(dir, 'neu.txt')
-    await fs.writeText(f, 'inhalt')
-    expect(readFileSync(f, 'utf8')).toBe('inhalt')
-    await expect(fs.writeText(join(dir, 'fehlt', 'x.txt'), 'y')).rejects.toThrow()
+  it('creates missing files and leaves the original untouched on error', async () => {
+    const f = join(dir, 'new.txt')
+    await fs.writeText(f, 'content')
+    expect(readFileSync(f, 'utf8')).toBe('content')
+    await expect(fs.writeText(join(dir, 'absent', 'x.txt'), 'y')).rejects.toThrow()
     expect(readdirSync(dir).filter((n) => n.endsWith('.part'))).toEqual([])
   })
-  it.skipIf(!posix)('behält einen Symlink bei und schreibt in das eigentliche Ziel', async () => {
+  it.skipIf(!posix)('keeps a symlink and writes to the actual target', async () => {
     const real = join(dir, 'real.txt')
     const link = join(dir, 'link.txt')
-    writeFileSync(real, 'alt')
+    writeFileSync(real, 'old')
     symlinkSync(real, link)
-    await fs.writeText(link, 'neu')
+    await fs.writeText(link, 'new')
     expect(lstatSync(link).isSymbolicLink()).toBe(true)
-    expect(readFileSync(real, 'utf8')).toBe('neu')
+    expect(readFileSync(real, 'utf8')).toBe('new')
   })
-  it.skipIf(!posix || process.getuid?.() === 0)(
-    'schreibt direkt, wenn im Ordner keine Datei angelegt werden darf (Datei beschreibbar)',
-    async () => {
-      const sub = join(dir, 'ro')
-      mkdirSync(sub)
-      const f = join(sub, 'index.html')
-      writeFileSync(f, 'alt')
-      chmodSync(sub, 0o555)
-      try {
-        await fs.writeText(f, 'neu')
-        expect(readFileSync(f, 'utf8')).toBe('neu')
-      } finally {
-        chmodSync(sub, 0o755)
-      }
-      expect(readdirSync(sub)).toEqual(['index.html'])
+  it.skipIf(!posix || process.getuid?.() === 0)('writes directly if no file may be created in the folder (file writable)', async () => {
+    const sub = join(dir, 'ro')
+    mkdirSync(sub)
+    const f = join(sub, 'index.html')
+    writeFileSync(f, 'old')
+    chmodSync(sub, 0o555)
+    try {
+      await fs.writeText(f, 'new')
+      expect(readFileSync(f, 'utf8')).toBe('new')
+    } finally {
+      chmodSync(sub, 0o755)
     }
-  )
-  // Regression: der Temp-Name hing den Zielnamen an – Dateien mit Namen nahe am Limit (255 Byte) ließen sich nicht mehr schreiben.
-  it('schreibt auch Dateien mit sehr langen Namen', async () => {
-    const f = join(dir, `${'x'.repeat(250)}.txt`)
-    writeFileSync(f, 'alt')
-    await fs.writeText(f, 'neu')
-    expect(readFileSync(f, 'utf8')).toBe('neu')
+    expect(readdirSync(sub)).toEqual(['index.html'])
   })
-  it.skipIf(!posix)('legt die temporäre Datei gleich mit den Rechten des Originals an', async () => {
+  // Regression: the temp name appended the target name – files with names close to the limit (255 bytes) could no longer be written.
+  it('also writes files with very long names', async () => {
+    const f = join(dir, `${'x'.repeat(250)}.txt`)
+    writeFileSync(f, 'old')
+    await fs.writeText(f, 'new')
+    expect(readFileSync(f, 'utf8')).toBe('new')
+  })
+  it.skipIf(!posix)('creates the temporary file with the permissions of the original right away', async () => {
     const tmp = join(dir, '.sshore-test.part')
     await fs.atomic.create(tmp, 0o600)
     expect(statSync(tmp).mode & 0o777).toBe(0o600)
   })
-  it('lehnt Nicht-UTF-8-Dateien ab', async () => {
+  it('rejects non-UTF-8 files', async () => {
     const f = join(dir, 'latin1.txt')
     writeFileSync(f, Buffer.from('Gr\xfc\xdfe', 'latin1'))
     await expect(fs.readText(f)).rejects.toThrow('NOT_UTF8')
@@ -192,16 +189,16 @@ describe('LocalFs.readText / writeText', () => {
 })
 
 describe('isSameFile', () => {
-  it('erkennt dieselbe Datei und unterscheidet verschiedene', async () => {
+  it('recognizes the same file and distinguishes different ones', async () => {
     const a = join(dir, 'a.txt')
     const b = join(dir, 'b.txt')
     writeFileSync(a, '1')
     writeFileSync(b, '1')
     expect(await isSameFile(a, a)).toBe(true)
     expect(await isSameFile(a, b)).toBe(false)
-    expect(await isSameFile(a, join(dir, 'gibt-es-nicht'))).toBe(false)
+    expect(await isSameFile(a, join(dir, 'does-not-exist'))).toBe(false)
   })
-  it.skipIf(!posix)('hält einen Hardlink für dieselbe Datei', async () => {
+  it.skipIf(!posix)('treats a hard link as the same file', async () => {
     const a = join(dir, 'a.txt')
     writeFileSync(a, '1')
     linkSync(a, join(dir, 'a2.txt'))

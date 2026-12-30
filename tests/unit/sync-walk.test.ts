@@ -14,17 +14,17 @@ beforeEach(() => {
   dir = mkdtempSync(join(tmpdir(), 'sshore-walk-'))
 })
 afterEach(() => {
-  // Rechte zurücksetzen, sonst lässt sich das Verzeichnis nicht entfernen
+  // Reset permissions, otherwise the directory cannot be removed
   try {
-    chmodSync(join(dir, 'gesperrt'), 0o755)
+    chmodSync(join(dir, 'locked'), 0o755)
   } catch {
-    /* existiert nicht */
+    /* does not exist */
   }
   rmSync(dir, { recursive: true, force: true })
 })
 
 describe('walkLocal', () => {
-  it('liest verschachtelte Ordner mit relativen Pfaden', async () => {
+  it('reads nested folders with relative paths', async () => {
     mkdirSync(join(dir, 'a/b'), { recursive: true })
     writeFileSync(join(dir, 'a/b/f.txt'), 'abc')
     const m = await walkLocal(dir)
@@ -32,65 +32,65 @@ describe('walkLocal', () => {
     expect(m.get('a/b/f.txt')).toMatchObject({ isDir: false, size: 3 })
   })
 
-  it('übergeht Hilfsdateien von Sshore, aber keine ähnlich benannten Dateien', async () => {
+  it('skips Sshore helper files but not similarly named files', async () => {
     writeFileSync(join(dir, '.sshore-1a2b3c4d.part'), 'x')
     writeFileSync(join(dir, '.sshore-1a2b3c4d.bak'), 'x')
-    writeFileSync(join(dir, '.sshore-notiz.txt'), 'x')
-    writeFileSync(join(dir, 'echt.part'), 'x')
+    writeFileSync(join(dir, '.sshore-note.txt'), 'x')
+    writeFileSync(join(dir, 'real.part'), 'x')
     const m = await walkLocal(dir)
-    expect([...m.keys()].sort()).toEqual(['.sshore-notiz.txt', 'echt.part'])
+    expect([...m.keys()].sort()).toEqual(['.sshore-note.txt', 'real.part'])
   })
 
-  // Regression: ein nicht lesbarer Unterordner wurde früher still übersprungen,
-  // wodurch "Überflüssiges löschen" die entsprechenden Dateien auf dem Server gelöscht hätte.
-  it.skipIf(!canTestPermissions)('bricht ab, wenn ein Unterordner nicht lesbar ist', async () => {
-    mkdirSync(join(dir, 'gesperrt'))
-    writeFileSync(join(dir, 'gesperrt', 'wichtig.txt'), 'x')
-    chmodSync(join(dir, 'gesperrt'), 0o000)
+  // Regression: an unreadable subfolder used to be skipped silently,
+  // so "delete extraneous" would have deleted the corresponding files on the server.
+  it.skipIf(!canTestPermissions)('aborts if a subfolder is not readable', async () => {
+    mkdirSync(join(dir, 'locked'))
+    writeFileSync(join(dir, 'locked', 'important.txt'), 'x')
+    chmodSync(join(dir, 'locked'), 0o000)
     await expect(walkLocal(dir)).rejects.toThrow(/EACCES/)
   })
 })
 
 describe('resolveRemoteDir', () => {
   const rfs = { realpath: async () => '/home/ben' }
-  it('erweitert ~ zum Home-Verzeichnis', async () => {
+  it('expands ~ to the home directory', async () => {
     expect(await resolveRemoteDir(rfs, '~')).toBe('/home/ben')
     expect(await resolveRemoteDir(rfs, '~/www')).toBe('/home/ben/www')
     expect(await resolveRemoteDir(rfs, '  ~/www ')).toBe('/home/ben/www')
   })
-  it('lässt absolute Pfade unverändert', async () => {
+  it('leaves absolute paths unchanged', async () => {
     expect(await resolveRemoteDir(rfs, '/srv/a')).toBe('/srv/a')
   })
-  it('löst relative Pfade gegen das Home-Verzeichnis auf (wie die Dateiliste)', async () => {
+  it('resolves relative paths against the home directory (like the file list)', async () => {
     expect(await resolveRemoteDir(rfs, 'www')).toBe('/home/ben/www')
     expect(await resolveRemoteDir(rfs, '.')).toBe('/home/ben')
   })
 })
 
 describe('resolveLocalDir', () => {
-  it('erweitert ~ und lässt andere Pfade unverändert', () => {
-    // `resolve` macht die Erwartung plattformunabhängig (unter Windows kommt ein Laufwerksbuchstabe hinzu)
+  it('expands ~ and leaves other paths unchanged', () => {
+    // `resolve` makes the expectation platform-independent (on Windows a drive letter is added)
     const home = resolve('/Users/ben')
     expect(resolveLocalDir('~', home)).toBe(home)
-    expect(resolveLocalDir(' ~/Projekte ', home)).toBe(join(home, 'Projekte'))
+    expect(resolveLocalDir(' ~/Projects ', home)).toBe(join(home, 'Projects'))
     expect(resolveLocalDir('/srv/a', home)).toBe(resolve('/srv/a'))
-    expect(resolveLocalDir('Projekte', home)).toBe(join(home, 'Projekte'))
+    expect(resolveLocalDir('Projects', home)).toBe(join(home, 'Projects'))
   })
 })
 
-describe('Symlinks im Baum', () => {
-  it.skipIf(process.platform === 'win32')('lokal: Links auf Dateien zählen als Datei, Links auf Ordner und defekte nicht', async () => {
-    mkdirSync(join(dir, 'ordner'))
-    writeFileSync(join(dir, 'echt.txt'), 'abc')
-    symlinkSync(join(dir, 'echt.txt'), join(dir, 'link.txt'))
-    symlinkSync(join(dir, 'ordner'), join(dir, 'ordnerlink'))
-    symlinkSync(join(dir, 'gibtsnicht'), join(dir, 'kaputt'))
+describe('Symlinks in the tree', () => {
+  it.skipIf(process.platform === 'win32')('locally: links to files count as files, links to folders and broken ones do not', async () => {
+    mkdirSync(join(dir, 'folder'))
+    writeFileSync(join(dir, 'real.txt'), 'abc')
+    symlinkSync(join(dir, 'real.txt'), join(dir, 'link.txt'))
+    symlinkSync(join(dir, 'folder'), join(dir, 'dirlink'))
+    symlinkSync(join(dir, 'missing'), join(dir, 'broken'))
     const m = await walkLocal(dir)
-    expect([...m.keys()].sort()).toEqual(['echt.txt', 'link.txt', 'ordner'])
+    expect([...m.keys()].sort()).toEqual(['folder', 'link.txt', 'real.txt'])
     expect(m.get('link.txt')).toMatchObject({ isDir: false, size: 3 })
   })
 
-  it('remote: gleiche Regeln wie lokal', async () => {
+  it('remote: same rules as locally', async () => {
     const entry = (name: string, isDir: boolean, isSymlink: boolean) => ({
       name,
       path: `/r/${name}`,
@@ -100,25 +100,20 @@ describe('Symlinks im Baum', () => {
       mtime: 0
     })
     const targets: Record<string, { isDir: boolean } | null> = {
-      '/r/dateilink': { isDir: false },
-      '/r/ordnerlink': { isDir: true },
-      '/r/kaputt': null
+      '/r/filelink': { isDir: false },
+      '/r/dirlink': { isDir: true },
+      '/r/broken': null
     }
     const rfs = {
       list: async () => ({
         path: '/r',
         parent: '/',
         sep: '/' as const,
-        entries: [
-          entry('datei', false, false),
-          entry('dateilink', false, true),
-          entry('ordnerlink', true, true),
-          entry('kaputt', false, true)
-        ]
+        entries: [entry('file', false, false), entry('filelink', false, true), entry('dirlink', true, true), entry('broken', false, true)]
       }),
       stat: async (p: string) => targets[p] as never
     }
     const m = await walkRemote(rfs, '/r')
-    expect([...m.keys()].sort()).toEqual(['datei', 'dateilink'])
+    expect([...m.keys()].sort()).toEqual(['file', 'filelink'])
   })
 })

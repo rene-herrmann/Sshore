@@ -2,7 +2,7 @@
   "name": "sshore",
   "productName": "Sshore",
   "version": "0.1.0",
-  "description": "Moderner SFTP/SSH-Dateimanager für macOS, Windows und Linux",
+  "description": "Modern SFTP/SSH file manager for macOS, Windows and Linux",
   "main": "./out/main/index.js",
   "author": "rene-herrmann",
   "license": "MIT",

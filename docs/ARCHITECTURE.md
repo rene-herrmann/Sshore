@@ -1,4 +1,4 @@
-# Architektur
+# Architecture
 
 ```
 ┌────────────── Renderer (React, sandboxed) ──────────────┐
@@ -6,36 +6,36 @@
 └──────────────────────────────┬───────────────────────────┘
                                │ contextBridge (src/preload)
 ┌──────────────────────────────┴───────────────────────────┐
-│ Main-Prozess: ipc.ts (Absender- & Argumentprüfung)       │
-│   sessions ─ ssh2 Client, Host-Key-Prüfung, Passwörter   │
+│ Main process: ipc.ts (sender & argument checks)          │
+│   sessions ─ ssh2 client, host key check, passwords      │
 │   backends ─ FsBackend: LocalFs | RemoteFs (SFTP)        │
-│   transfer ─ Warteschlange, temp. Datei → Umbenennen     │
-│   sync / diff ─ Ordnervergleich (diff.ts ist rein)       │
+│   transfer ─ queue, temp file → rename                   │
+│   sync / diff ─ folder comparison (diff.ts is pure)      │
 │   external-edit, terminal, store, quit, prompts          │
 └───────────────────────────────────────────────────────────┘
 ```
 
-## Verzeichnisse
+## Directories
 
-| Pfad | Inhalt |
+| Path | Content |
 | --- | --- |
-| `src/shared/` | Typen und Verträge zwischen Main und Renderer: `types.ts`, `api.ts` (Methoden), `events.ts` (Ereignisse), reine Validierung (`settings.ts`, `profile.ts`) |
-| `src/main/` | Hauptprozess. Dateien ohne Electron-Import (`paths.ts`, `diff.ts`) sind reine Funktionen und direkt unit-testbar |
-| `src/preload/` | Dünne, typisierte Brücke; nur Kanäle aus `EVENT_CHANNELS` werden durchgereicht |
-| `src/renderer/src/` | UI: `store.ts` (Zustand), `features/` (Seiten/Tabs), `components/ui.tsx` (Dialoge, Menü, Toasts), `utils.ts` (reine Helfer) |
-| `tests/unit/` | Unit-Tests (laufen überall) |
-| `tests/sftp.integration.test.ts` | Tests gegen einen echten SFTP-Server (nur mit `SSHORE_TEST_SSH`) |
+| `src/shared/` | Types and contracts between main and renderer: `types.ts`, `api.ts` (methods), `events.ts` (events), pure validation (`settings.ts`, `profile.ts`), translations (`i18n.ts`, system error texts in `errors.ts`) |
+| `src/main/` | Main process. Files without an Electron import (`paths.ts`, `diff.ts`) are pure functions and directly unit-testable |
+| `src/preload/` | Thin, typed bridge; only channels from `EVENT_CHANNELS` are passed through |
+| `src/renderer/src/` | UI: `store.ts` (state), `features/` (pages/tabs), `components/ui.tsx` (dialogs, menu, toasts), `utils.ts` (pure helpers) |
+| `tests/unit/` | Unit tests (run everywhere) |
+| `tests/sftp.integration.test.ts` | Tests against a real SFTP server (only with `SSHORE_TEST_SSH`) |
 
-## Neue IPC-Funktion hinzufügen
+## Adding a new IPC function
 
-1. Signatur in `src/shared/api.ts` (`SshoreApi`) ergänzen; für Ereignisse an den Renderer `src/shared/events.ts` (`SshoreEvents` **und** `EVENT_CHANNELS`).
-2. Handler in `src/main/ipc.ts` über `handle(...)`/`listen(...)` registrieren und **alle Argumente prüfen** (`str`, `int`, `strArray`) – der Renderer gilt als nicht vertrauenswürdig.
-3. In `src/preload/index.ts` mit `inv('kanal')` bzw. `send('kanal')` verdrahten.
-4. In `src/renderer/src/mockApi.ts` eine Demo-Implementierung ergänzen.
+1. Add the signature in `src/shared/api.ts` (`SshoreApi`); for events to the renderer use `src/shared/events.ts` (`SshoreEvents` **and** `EVENT_CHANNELS`).
+2. Register a handler in `src/main/ipc.ts` via `handle(...)`/`listen(...)` and **check all arguments** (`str`, `int`, `strArray`): the renderer is considered untrusted.
+3. Wire it up in `src/preload/index.ts` with `inv('channel')` or `send('channel')`.
+4. Add a demo implementation in `src/renderer/src/mockApi.ts`.
 
-## Leitlinien für Dateioperationen
+## Guidelines for file operations
 
-- **Nie still Daten zerstören.** Schreibende Vorgänge (Übertragungen, Editor, externes Bearbeiten) gehen zuerst in die versteckte Datei `.sshore-<id>.part` im selben Ordner und ersetzen das Ziel erst nach Erfolg (`src/main/atomic.ts`). Rechte (schon beim Anlegen), Besitzer/Gruppe (soweit erlaubt) und Symlinks der alten Datei bleiben erhalten; ACLs, erweiterte Attribute und Hardlinks nicht. Ohne SFTP-Erweiterung `posix-rename` wird das Original vor dem Austausch zur Seite gelegt und bei einem Fehler zurückgeholt. Nur wenn im Ordner keine Datei angelegt werden darf, wird direkt geschrieben. Löschen lokal → Papierkorb; ohne Papierkorb zuerst nachfragen.
-- **Server-Daten sind nicht vertrauenswürdig.** Listings filtern nur Namen, die auf dem Server nie ein einzelner Eintrag sein können (`isSafeRemoteName`; `:` und `\\` bleiben sichtbar). Sobald ein Servername zu einem **lokalen** Pfad wird (Download, Sync), muss er mit `isSafeName` (plattformabhängig) geprüft werden.
-- **Unvollständige Daten nicht als vollständig behandeln.** Der Sync bricht bei Lesefehlern ab, statt mit einem lückenhaften Baum zu vergleichen.
-- Fehlercodes zwischen Main und Renderer sind kurze Konstanten (`CONFLICT`, `BINARY`, `TOO_LARGE`, `NOT_UTF8`, `TRASH_UNAVAILABLE`), die der Renderer in Texte übersetzt.
+- **Never destroy data silently.** Writing operations (transfers, editor, external editing) go into the hidden file `.sshore-<id>.part` in the same folder first and replace the target only on success (`src/main/atomic.ts`). Permissions (already on creation), owner/group (where allowed) and symlinks of the old file are preserved; ACLs, extended attributes and hard links are not. Without the SFTP extension `posix-rename` the original is moved aside before the swap and restored on error. Only if no file may be created in the folder is the target written directly. Local deletion → trash; without a trash, ask first.
+- **Server data is untrusted.** Listings only filter names that can never be a single entry on the server (`isSafeRemoteName`; `:` and `\\` stay visible). As soon as a server name becomes a **local** path (download, sync), it must be checked with `isSafeName` (platform-dependent).
+- **Do not treat incomplete data as complete.** Sync aborts on read errors instead of comparing against an incomplete tree.
+- Error codes between main and renderer are short constants (`CONFLICT`, `BINARY`, `TOO_LARGE`, `NOT_UTF8`, `TRASH_UNAVAILABLE`) that the renderer turns into text.

@@ -1,11 +1,12 @@
 import { AlertTriangle, CheckCircle2, Info, Loader2, ShieldAlert, X, XCircle, type LucideIcon } from 'lucide-react'
 import { type ReactNode, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { closeAsk, useStore, type AskDialog } from '../store'
+import { msg } from '@shared/i18n'
 
 // ---------------------------------------------------------------------------------------------
 // Modal
 // ---------------------------------------------------------------------------------------------
-/** Offene Dialoge in Öffnungsreihenfolge: Escape gilt nur für den obersten. */
+/** Open dialogs in opening order: Escape only applies to the topmost one. */
 const modalStack: symbol[] = []
 
 export function Modal({
@@ -34,7 +35,7 @@ export function Modal({
   useEffect(() => {
     const onKey = (e: KeyboardEvent): void => {
       if (e.key !== 'Escape' || !onClose) return
-      // Liegt ein anderer Dialog darüber (z. B. eine Rückfrage), schließt Escape nur diesen
+      // If another dialog is on top (e.g. a confirmation), Escape only closes that one
       if (modalStack[modalStack.length - 1] !== token) return
       e.stopPropagation()
       onClose()
@@ -44,14 +45,14 @@ export function Modal({
   }, [onClose, token])
 
   return (
-    // biome-ignore lint/a11y/noStaticElementInteractions: Klick auf den Hintergrund ist nur eine Komfortfunktion, Escape und der Schließen-Button sind die Tastaturwege
+    // biome-ignore lint/a11y/noStaticElementInteractions: clicking the backdrop is only a convenience, Escape and the close button are the keyboard paths
     <div className="modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose?.()}>
       <div className="modal" style={{ width }} role="dialog" aria-modal="true" aria-label={title}>
         <div className="modal-head">
           {Icon && <Icon size={18} className="modal-icon" />}
           <h2>{title}</h2>
           {onClose && (
-            <button type="button" className="icon-btn" onClick={onClose} aria-label="Schließen">
+            <button type="button" className="icon-btn" onClick={onClose} aria-label={msg().close}>
               <X size={16} />
             </button>
           )}
@@ -106,7 +107,7 @@ export function Toasts(): React.JSX.Element {
       {toasts.map((t) => {
         const I = toastIcons[t.kind]
         return (
-          <button type="button" key={t.id} className={`toast ${t.kind}`} onClick={() => dismiss(t.id)} title="Schließen">
+          <button type="button" key={t.id} className={`toast ${t.kind}`} onClick={() => dismiss(t.id)} title={msg().close}>
             <I size={16} />
             <span>{t.text}</span>
           </button>
@@ -117,7 +118,7 @@ export function Toasts(): React.JSX.Element {
 }
 
 // ---------------------------------------------------------------------------------------------
-// Kontextmenü
+// Context menu
 // ---------------------------------------------------------------------------------------------
 export interface MenuItem {
   label?: string
@@ -160,7 +161,7 @@ export function ContextMenu({ x, y, items, onClose }: { x: number; y: number; it
     }
   }, [onClose])
 
-  // Stabile Schlüssel aus Beschriftung + Vorkommen (Trenner haben keine Beschriftung)
+  // Stable keys from label + occurrence (separators have no label)
   const seen = new Map<string, number>()
   const keyed = items.map((it) => {
     const base = it.separator ? '--sep' : (it.label ?? '')
@@ -198,7 +199,7 @@ export function ContextMenu({ x, y, items, onClose }: { x: number; y: number; it
 
 // ---------------------------------------------------------------------------------------------
 // Dialoge (Prompt / Auswahl / Host-Key / Passwort)
-// ---------------------------------------------------------------------------------------------
+// Dialogs (prompt / choice / host key / password)
 function PromptDialog({ d }: { d: Extract<AskDialog, { kind: 'prompt' }> }): React.JSX.Element {
   const [value, setValue] = useState(d.initial ?? '')
   const ref = useRef<HTMLInputElement>(null)
@@ -224,10 +225,10 @@ function PromptDialog({ d }: { d: Extract<AskDialog, { kind: 'prompt' }> }): Rea
       footer={
         <>
           <button type="button" className="btn ghost" onClick={() => close(null)}>
-            Abbrechen
+            {msg().cancel}
           </button>
           <button type="button" className="btn primary" disabled={!value.trim()} onClick={() => close(value.trim())}>
-            {d.confirmText ?? 'OK'}
+            {d.confirmText ?? msg().ok}
           </button>
         </>
       }
@@ -271,7 +272,7 @@ function ChooseDialog({ d }: { d: Extract<AskDialog, { kind: 'choose' }> }): Rea
           type="button"
           key={c.value}
           className={`btn ${c.variant ?? 'ghost'}`}
-          // biome-ignore lint/a11y/noAutofocus: Dialog – der Fokus gehört auf die Hauptaktion
+          // biome-ignore lint/a11y/noAutofocus: dialog – focus belongs on the primary action
           autoFocus={c.variant === 'primary'}
           onClick={() => close(c.value)}
         >
@@ -290,7 +291,7 @@ export function DialogHost(): React.JSX.Element | null {
   const answer = useStore((s) => s.answerPrompt)
   const [pw, setPw] = useState('')
   const current = prompts[0]
-  // biome-ignore lint/correctness/useExhaustiveDependencies: requestId dient als Auslöser – das Feld wird bei jeder neuen Abfrage geleert
+  // biome-ignore lint/correctness/useExhaustiveDependencies: requestId serves as trigger – the field is cleared for every new prompt
   useEffect(() => setPw(''), [current?.requestId])
 
   return (
@@ -299,43 +300,42 @@ export function DialogHost(): React.JSX.Element | null {
       {ask?.kind === 'choose' && <ChooseDialog key={ask.title + ask.message} d={ask} />}
       {current?.type === 'hostkey' && (
         <Modal
-          title={current.previous ? 'Host-Schlüssel hat sich geändert!' : 'Unbekannter Server'}
+          title={current.previous ? msg().hostKeyChanged : msg().unknownServer}
           icon={current.previous ? ShieldAlert : Info}
           width={520}
           footer={
             <>
               <button type="button" className="btn ghost" onClick={() => answer(current.requestId, { accept: false })}>
-                Abbrechen
+                {msg().cancel}
               </button>
               <button
                 type="button"
                 className={`btn ${current.previous ? 'danger' : 'primary'}`}
                 onClick={() => answer(current.requestId, { accept: true })}
               >
-                {current.previous ? 'Trotzdem verbinden' : 'Vertrauen & verbinden'}
+                {current.previous ? msg().connectAnyway : msg().trustAndConnect}
               </button>
             </>
           }
         >
           {current.previous ? (
             <p className="dialog-text warn">
-              Der Fingerabdruck von <b>{current.host}</b> weicht vom gespeicherten ab. Das kann auf einen Man-in-the-Middle-Angriff
-              hindeuten – oder der Server wurde neu installiert.
+              {msg().fingerprintOf} <b>{current.host}</b> {msg().fingerprintDiffers}
             </p>
           ) : (
             <p className="dialog-text">
-              Die Echtheit von{' '}
+              {msg().authenticityOf}{' '}
               <b>
                 {current.host}:{current.port}
               </b>{' '}
-              kann nicht geprüft werden. Vergleiche den Fingerabdruck, bevor du fortfährst.
+              {msg().authenticityUnverified}
             </p>
           )}
-          <div className="field-label">Neuer Fingerabdruck (SHA-256)</div>
+          <div className="field-label">{msg().newFingerprint}</div>
           <code className="fingerprint">{current.fingerprint}</code>
           {current.previous && (
             <>
-              <div className="field-label">Bisher gespeichert</div>
+              <div className="field-label">{msg().previouslyStored}</div>
               <code className="fingerprint old">{current.previous}</code>
             </>
           )}
@@ -345,20 +345,20 @@ export function DialogHost(): React.JSX.Element | null {
         <Modal
           title={
             current.kind === 'passphrase'
-              ? 'Schlüssel-Passphrase'
+              ? msg().keyPassphrase
               : current.kind === 'password'
-                ? 'Passwort erforderlich'
-                : 'Zusätzliche Eingabe'
+                ? msg().passwordRequired
+                : msg().additionalInput
           }
           width={420}
           onClose={() => answer(current.requestId, undefined)}
           footer={
             <>
               <button type="button" className="btn ghost" onClick={() => answer(current.requestId, undefined)}>
-                Abbrechen
+                {msg().cancel}
               </button>
               <button type="button" className="btn primary" onClick={() => answer(current.requestId, { value: pw })}>
-                Weiter
+                {msg().continue}
               </button>
             </>
           }
@@ -371,14 +371,12 @@ export function DialogHost(): React.JSX.Element | null {
           >
             <p className="dialog-text">
               {current.prompt ??
-                (current.kind === 'passphrase'
-                  ? 'Passphrase zum Entsperren des privaten Schlüssels'
-                  : `Passwort für ${current.username}@${current.host}`)}
+                (current.kind === 'passphrase' ? msg().unlockKey : msg().passwordFor(`${current.username}@${current.host}`))}
             </p>
             <input
               className="input"
               type="password"
-              // biome-ignore lint/a11y/noAutofocus: Dialog – der Fokus gehört auf das einzige Eingabefeld
+              // biome-ignore lint/a11y/noAutofocus: dialog – focus belongs on the only input field
               autoFocus
               value={pw}
               onChange={(e) => setPw(e.target.value)}

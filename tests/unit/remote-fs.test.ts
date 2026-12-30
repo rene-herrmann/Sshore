@@ -6,7 +6,7 @@ import { RemoteFs } from '../../src/main/backends'
 
 type Cb = (err?: Error | null, res?: unknown) => void
 
-/** Kleines SFTP-Fake mit Dateien im Speicher; `failRename` lässt gezielt ein rename scheitern. */
+/** Small SFTP fake with files in memory; `failRename` makes a specific rename fail. */
 function fakeSftp(opts: { posixRename?: 'ok' | 'unsupported' | 'denied'; failRename?: (from: string, to: string) => boolean } = {}) {
   const files = new Map<string, string>()
   const links = new Set<string>()
@@ -15,8 +15,8 @@ function fakeSftp(opts: { posixRename?: 'ok' | 'unsupported' | 'denied'; failRen
     stat: (p: string, cb: Cb) => (files.has(p) ? cb(null, { mode: 0o100644, size: 1, mtime: 0 }) : cb(new Error('No such file'))),
     rename: (from: string, to: string, cb: Cb) => {
       calls.push(`rename ${from} -> ${to}`)
-      if (opts.failRename?.(from, to)) return cb(new Error('Verbindung unterbrochen'))
-      if (files.has(to)) return cb(new Error('Failure')) // SFTP-rename überschreibt nicht
+      if (opts.failRename?.(from, to)) return cb(new Error('Connection interrupted'))
+      if (files.has(to)) return cb(new Error('Failure')) // SFTP rename does not overwrite
       files.set(to, files.get(from) ?? '')
       files.delete(from)
       cb(null)
@@ -61,56 +61,56 @@ function fakeSftp(opts: { posixRename?: 'ok' | 'unsupported' | 'denied'; failRen
 describe('RemoteFs.replace', () => {
   beforeEach(() => vi.clearAllMocks())
 
-  it('nutzt posix-rename, wenn der Server es kann', async () => {
+  it('uses posix-rename if the server supports it', async () => {
     const { sftp, files, calls } = fakeSftp({ posixRename: 'ok' })
-    files.set('/d/alt', 'ALT')
-    files.set('/d/tmp', 'NEU')
-    await new RemoteFs(sftp as never).replace('/d/tmp', '/d/alt')
-    expect(files.get('/d/alt')).toBe('NEU')
-    expect(calls).toEqual(['posix-rename /d/tmp -> /d/alt'])
+    files.set('/d/target', 'OLD')
+    files.set('/d/tmp', 'NEW')
+    await new RemoteFs(sftp as never).replace('/d/tmp', '/d/target')
+    expect(files.get('/d/target')).toBe('NEW')
+    expect(calls).toEqual(['posix-rename /d/tmp -> /d/target'])
   })
 
-  it('legt das Original ohne posix-rename erst zur Seite und löscht es nach dem Austausch', async () => {
+  it('without posix-rename moves the original aside first and deletes it after the swap', async () => {
     const { sftp, files, calls } = fakeSftp({ posixRename: 'unsupported' })
-    files.set('/d/alt', 'ALT')
-    files.set('/d/tmp', 'NEU')
-    await new RemoteFs(sftp as never).replace('/d/tmp', '/d/alt')
-    expect(files.get('/d/alt')).toBe('NEU')
-    expect([...files.keys()].sort()).toEqual(['/d/alt']) // kein Backup übrig
-    expect(calls[0]).toMatch(/^rename \/d\/alt -> \/d\/\.sshore-.{8}\.bak$/)
+    files.set('/d/target', 'OLD')
+    files.set('/d/tmp', 'NEW')
+    await new RemoteFs(sftp as never).replace('/d/tmp', '/d/target')
+    expect(files.get('/d/target')).toBe('NEW')
+    expect([...files.keys()].sort()).toEqual(['/d/target']) // no backup left over
+    expect(calls[0]).toMatch(/^rename \/d\/target -> \/d\/\.sshore-.{8}\.bak$/)
   })
 
-  // Regression: früher wurde das Ziel gelöscht und danach umbenannt – scheiterte das, waren beide Fassungen weg.
-  it('stellt das Original wieder her, wenn der Austausch ohne posix-rename scheitert', async () => {
+  // Regression: the target used to be deleted and then renamed – if that failed, both versions were gone.
+  it('restores the original if the swap fails without posix-rename', async () => {
     const { sftp, files } = fakeSftp({ failRename: (from) => from === '/d/tmp' })
-    files.set('/d/alt', 'ALT')
-    files.set('/d/tmp', 'NEU')
-    await expect(new RemoteFs(sftp as never).replace('/d/tmp', '/d/alt')).rejects.toThrow('unterbrochen')
-    expect(files.get('/d/alt')).toBe('ALT')
-    expect(files.get('/d/tmp')).toBe('NEU') // die neue Fassung bleibt für den Aufrufer erhalten
+    files.set('/d/target', 'OLD')
+    files.set('/d/tmp', 'NEW')
+    await expect(new RemoteFs(sftp as never).replace('/d/tmp', '/d/target')).rejects.toThrow('interrupted')
+    expect(files.get('/d/target')).toBe('OLD')
+    expect(files.get('/d/tmp')).toBe('NEW') // the new version is preserved for the caller
   })
 
-  it('verschiebt ohne vorhandenes Ziel einfach', async () => {
+  it('simply moves if there is no existing target', async () => {
     const { sftp, files, calls } = fakeSftp()
-    files.set('/d/tmp', 'NEU')
-    await new RemoteFs(sftp as never).replace('/d/tmp', '/d/neu')
-    expect(files.get('/d/neu')).toBe('NEU')
-    expect(calls).toEqual(['rename /d/tmp -> /d/neu'])
+    files.set('/d/tmp', 'NEW')
+    await new RemoteFs(sftp as never).replace('/d/tmp', '/d/new')
+    expect(files.get('/d/new')).toBe('NEW')
+    expect(calls).toEqual(['rename /d/tmp -> /d/new'])
   })
 
-  // Regression: jeder Fehler von posix-rename führte zum Fallback mit unlink – auch echte Fehler wie "Permission denied".
-  it('umgeht echte Fehler von posix-rename nicht', async () => {
+  // Regression: every posix-rename error led to the unlink fallback – including real errors such as "Permission denied".
+  it('does not bypass real posix-rename errors', async () => {
     const { sftp, files, calls } = fakeSftp({ posixRename: 'denied' })
-    files.set('/d/alt', 'ALT')
-    files.set('/d/tmp', 'NEU')
-    await expect(new RemoteFs(sftp as never).replace('/d/tmp', '/d/alt')).rejects.toThrow('Permission denied')
-    expect(files.get('/d/alt')).toBe('ALT')
+    files.set('/d/target', 'OLD')
+    files.set('/d/tmp', 'NEW')
+    await expect(new RemoteFs(sftp as never).replace('/d/tmp', '/d/target')).rejects.toThrow('Permission denied')
+    expect(files.get('/d/target')).toBe('OLD')
     expect(calls).toEqual([])
   })
 })
 
 describe('RemoteFs.atomic.chown', () => {
-  it('übernimmt die Gruppe, wenn der Besitzer nicht gesetzt werden darf', async () => {
+  it('takes over the group if the owner may not be set', async () => {
     const tries: string[] = []
     const sftp = {
       chown: (_p: string, uid: number, gid: number, cb: Cb) => {
@@ -125,8 +125,8 @@ describe('RemoteFs.atomic.chown', () => {
 })
 
 describe('RemoteFs.remove', () => {
-  // Regression: ein Symlink auf einen Ordner wurde als Ordner behandelt – sein Ziel wäre leer geräumt worden
-  it('entfernt einen Symlink auf einen Ordner nur, ohne das Ziel zu durchlaufen', async () => {
+  // Regression: a symlink to a folder was treated as a folder – its target would have been emptied
+  it('only removes a symlink to a folder without traversing the target', async () => {
     const { sftp, files, links, calls } = fakeSftp()
     files.set('/d/current', '')
     links.add('/d/current')
@@ -135,10 +135,10 @@ describe('RemoteFs.remove', () => {
     expect(files.has('/d/current')).toBe(false)
   })
 
-  it('durchläuft echte Ordner und entfernt sie danach', async () => {
+  it('traverses real folders and removes them afterwards', async () => {
     const { sftp, calls } = fakeSftp()
-    await new RemoteFs(sftp as never).remove('/d/ordner', true)
-    expect(calls).toEqual(['lstat /d/ordner', 'readdir /d/ordner', 'rmdir /d/ordner'])
+    await new RemoteFs(sftp as never).remove('/d/folder', true)
+    expect(calls).toEqual(['lstat /d/folder', 'readdir /d/folder', 'rmdir /d/folder'])
   })
 })
 
@@ -162,13 +162,13 @@ describe('RemoteFs.list', () => {
   }
   const f = (filename: string) => ({ filename, attrs: { mode: 0o100644, size: 1, mtime: 0 } })
 
-  it('zeigt Namen mit : und \\, die auf dem Server gültig sind', async () => {
+  it('shows names with : and \\, which are valid on the server', async () => {
     const { sftp } = listSftp({ '/d': [f('app-12:00.log'), f('a\\b'), f('..'), f('x')] })
     const l = await new RemoteFs(sftp as never).list('/d')
     expect(l.entries.map((e) => e.name)).toEqual(['app-12:00.log', 'a\\b', 'x'])
   })
 
-  it('löst relative Pfade gegen das Home-Verzeichnis auf', async () => {
+  it('resolves relative paths against the home directory', async () => {
     const { sftp, read } = listSftp({ '/home/ben/www': [f('index.html')] })
     const l = await new RemoteFs(sftp as never).list('www')
     expect(read).toEqual(['/home/ben/www'])
@@ -176,7 +176,7 @@ describe('RemoteFs.list', () => {
     expect(l.parent).toBe('/home/ben')
   })
 
-  it('zeigt bei Symlinks die Rechte des Ziels (chmod folgt dem Link)', async () => {
+  it('shows the permissions of the target for symlinks (chmod follows the link)', async () => {
     const link = { filename: 'current', attrs: { mode: 0o120777, size: 9, mtime: 0 } }
     const { sftp } = listSftp({ '/d': [link] }, { '/d/current': { mode: 0o040750, size: 4096, mtime: 5 } })
     const [e] = (await new RemoteFs(sftp as never).list('/d')).entries

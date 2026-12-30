@@ -8,7 +8,7 @@ export interface EditUploadResult {
   error?: string
 }
 
-/** Ereignisse vom Main-Prozess an den Renderer: Kanalname → Argumente. */
+/** Events from the main process to the renderer: channel name → arguments. */
 export interface SshoreEvents {
   'session:closed': [{ id: string; reason: string }]
   'transfer:update': [TransferItem[]]
@@ -19,13 +19,13 @@ export interface SshoreEvents {
   'edit:uploaded': [EditUploadResult]
   'prompt:hostkey': [HostKeyPrompt]
   'prompt:password': [PasswordPrompt]
-  /** Eine offene Abfrage (Host-Key/Passwort) ist hinfällig, z. B. weil die Verbindung inzwischen gescheitert ist. */
+  /** An open prompt (host key/password) is moot, e.g. because the connection has failed meanwhile. */
   'prompt:cancel': [string]
   'term:data': [string, Uint8Array]
   'term:closed': [string]
 }
 
-/** Erlaubte Kanäle (der Preload leitet nur diese an den Renderer weiter). */
+/** Allowed channels (the preload forwards only these to the renderer). */
 export const EVENT_CHANNELS: ReadonlyArray<keyof SshoreEvents> = [
   'session:closed',
   'transfer:update',

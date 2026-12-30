@@ -10,6 +10,8 @@ import { isSafeName } from './paths'
 import { emit } from './prompts'
 import { sessions } from './sessions'
 import { store } from './store'
+import { msg } from '@shared/i18n'
+import { localizeError } from '@shared/errors'
 
 interface Internal extends TransferItem {
   mtime: number
@@ -34,11 +36,11 @@ class TransferQueue {
   private controllers = new Map<string, AbortController>()
   private dirty = new Set<string>()
   private touchedSessions = new Set<string>()
-  /** Wartende Einträge je Session (FIFO). Abgebrochene werden beim Entnehmen übersprungen. */
+  /** Waiting entries per session (FIFO). Cancelled ones are skipped when taken. */
   private queues = new Map<string, string[]>()
   private activeIds = new Set<string>()
   private activeBySession = new Map<string, number>()
-  /** Verbindungen, die gerade getrennt werden: neue Übertragungen für sie werden abgelehnt. */
+  /** Connections currently being disconnected: new transfers for them are rejected. */
   private closing = new Set<string>()
   private timer: NodeJS.Timeout | null = null
   private lastTick = Date.now()
@@ -50,7 +52,7 @@ class TransferQueue {
     })
   }
 
-  /** true, solange Übertragungen laufen oder warten. */
+  /** true while transfers are running or queued. */
   hasPending(): boolean {
     for (const i of this.items.values()) if (i.status === 'queued' || i.status === 'active') return true
     return false
@@ -61,18 +63,18 @@ class TransferQueue {
     return rest
   }
 
-  // ---------- Einreihen ----------
+  // ---------- Enqueueing ----------
   async enqueue(sessionId: string, direction: TransferDirection, sources: string[], destDir: string): Promise<void> {
-    if (this.closing.has(sessionId)) throw new Error('Die Verbindung wird getrennt')
+    if (this.closing.has(sessionId)) throw new Error(msg().disconnecting)
     const session = sessions.get(sessionId)
     const jobs: FileJob[] = []
     const failed: string[] = []
-    // Ein nicht lesbarer Eintrag darf den Rest nicht verhindern: Fehler werden je Eintrag gesammelt und gemeldet
+    // One unreadable entry must not block the rest: errors are collected per entry and reported
     for (const src of sources) {
       try {
         if (direction === 'download') {
           const name = src.split('/').filter(Boolean).pop() ?? 'download'
-          if (!isSafeName(name)) throw new Error('Der Name ist auf diesem System nicht erlaubt')
+          if (!isSafeName(name)) throw new Error(msg().nameNotAllowed)
           const dest = localFs.join(destDir, name)
           await this.expandDownload(sessionId, src, dest, jobs, failed, true)
         } else {
@@ -80,21 +82,18 @@ class TransferQueue {
           await this.expandUpload(sessionId, src, dest, jobs, failed, true)
         }
       } catch (e) {
-        failed.push(`${src}: ${(e as Error).message}`)
+        failed.push(`${src}: ${localizeError((e as Error).message)}`)
       }
     }
     if (failed.length) {
-      const text =
-        failed.length === 1
-          ? `Übertragung konnte nicht vorbereitet werden: ${failed[0]}`
-          : `${failed.length} Einträge konnten nicht vorbereitet werden und werden übersprungen, z. B. ${failed[0]}`
+      const text = failed.length === 1 ? msg().prepareFailed(failed[0]) : msg().prepareFailedMany(failed.length, failed[0])
       emit('toast', { kind: 'error', text })
     }
     this.enqueueFiles(sessionId, direction, jobs)
   }
 
   enqueueFiles(sessionId: string, direction: TransferDirection, jobs: FileJob[]): void {
-    if (this.closing.has(sessionId)) return // während des Trennens (auch nach dem Vorbereiten eines Auftrags) nichts mehr starten
+    if (this.closing.has(sessionId)) return // start nothing while disconnecting (also after preparing a job)
     for (const j of jobs) {
       const item: Internal = {
         id: randomUUID(),
@@ -133,22 +132,22 @@ class TransferQueue {
   private async expandDownload(sid: string, remote: string, local: string, out: FileJob[], failed: string[], top: boolean): Promise<void> {
     const rfs = sessions.get(sid).remote
     const st = await rfs.stat(remote)
-    if (!st) throw new Error(`${remote} nicht gefunden`)
+    if (!st) throw new Error(msg().notFound(remote))
     if (st.isDir) {
       await localFs.mkdirp(local)
       const listing = await rfs.list(remote)
       for (const e of listing.entries) {
-        if (!top && e.isSymlink && e.isDir) continue // Zyklen vermeiden
-        // Der Server darf Namen liefern, die lokal (z. B. unter Windows) keine Datei sein können: nicht schreiben, melden
+        if (!top && e.isSymlink && e.isDir) continue // avoid cycles
+        // The server may deliver names that cannot be a file locally (e.g. on Windows): do not write, report
         if (!isSafeName(e.name)) {
-          failed.push(`${e.path}: Der Name ist auf diesem System nicht erlaubt`)
+          failed.push(`${e.path}: ${msg().nameNotAllowed}`)
           continue
         }
         try {
           await this.expandDownload(sid, e.path, localFs.join(local, e.name), out, failed, false)
         } catch (err) {
-          // Defekte Links sind normal und werden übergangen; alles andere (z. B. fehlende Leserechte) wird gemeldet
-          if (!e.isSymlink) failed.push(`${e.path}: ${(err as Error).message}`)
+          // Broken links are normal and skipped; everything else (e.g. missing read permission) is reported
+          if (!e.isSymlink) failed.push(`${e.path}: ${localizeError((err as Error).message)}`)
         }
       }
     } else {
@@ -161,8 +160,8 @@ class TransferQueue {
     const st = await fs.lstat(local)
     const real = st.isSymbolicLink() ? await fs.stat(local).catch(() => null) : st
     if (!real) {
-      if (top) throw new Error('Der Link zeigt ins Leere')
-      return // defekter Link in einem Ordner: übergehen wie die Dateiliste
+      if (top) throw new Error(msg().brokenLink)
+      return // broken link inside a folder: skip, like the file list
     }
     if (real.isDirectory()) {
       if (st.isSymbolicLink() && !top) return
@@ -171,7 +170,7 @@ class TransferQueue {
         try {
           await this.expandUpload(sid, localFs.join(local, name), rfs.join(remote, name), out, failed, false)
         } catch (err) {
-          failed.push(`${localFs.join(local, name)}: ${(err as Error).message}`)
+          failed.push(`${localFs.join(local, name)}: ${localizeError((err as Error).message)}`)
         }
       }
     } else {
@@ -179,7 +178,7 @@ class TransferQueue {
     }
   }
 
-  // ---------- Steuerung ----------
+  // ---------- Control ----------
   cancel(id: string): void {
     const item = this.items.get(id)
     if (!item) return
@@ -192,7 +191,7 @@ class TransferQueue {
     }
   }
 
-  /** Bricht alle Übertragungen ab, auf eine Verbindung begrenzt, wenn `sessionId` angegeben ist. */
+  /** Cancels all transfers, limited to one connection if `sessionId` is given. */
   cancelAll(sessionId?: string): void {
     for (const id of this.order) if (sessionId === undefined || this.items.get(id)?.sessionId === sessionId) this.cancel(id)
   }
@@ -213,7 +212,7 @@ class TransferQueue {
     this.pump()
   }
 
-  /** Entfernt beendete Einträge, auf eine Verbindung begrenzt, wenn `sessionId` angegeben ist. */
+  /** Removes finished entries, limited to one connection if `sessionId` is given. */
   clearFinished(sessionId?: string): void {
     const keep: string[] = []
     for (const id of this.order) {
@@ -226,15 +225,15 @@ class TransferQueue {
     emit('transfer:reset', this.list())
   }
 
-  // ---------- Ausführung ----------
-  /** Startet wartende Übertragungen. Die Parallelität gilt pro Verbindung. */
+  // ---------- Execution ----------
+  /** Starts waiting transfers. Concurrency applies per connection. */
   private pump(): void {
     const max = Math.max(1, store.getSettings().concurrency)
     for (const [sid, q] of this.queues) {
       while (q.length) {
         const item = this.items.get(q[0])
         if (item?.status !== 'queued') {
-          q.shift() // abgebrochen, entfernt oder bereits gestartet
+          q.shift() // cancelled, removed or already started
           continue
         }
         if ((this.activeBySession.get(sid) ?? 0) >= max) break
@@ -262,7 +261,7 @@ class TransferQueue {
   private async run(item: Internal): Promise<void> {
     const ac = new AbortController()
     this.controllers.set(item.id, ac)
-    /** Zählt übertragene Bytes; jeder Schreibversuch (atomar oder direkt) beginnt bei 0. */
+    /** Counts transferred bytes; every write attempt (atomic or direct) starts at 0. */
     const counter = (): Transform => {
       item.transferred = 0
       item.lastBytes = 0
@@ -276,8 +275,8 @@ class TransferQueue {
     }
     try {
       const rfs = sessions.get(item.sessionId).remote
-      // Ziel erst nach vollständiger Übertragung ersetzen (atomic.ts): Rechte und Symlinks der alten Datei bleiben erhalten,
-      // bei Fehler oder Abbruch bleibt das Original unverändert.
+      // Replace the target only after a complete transfer (atomic.ts): permissions and symlinks of the old file are kept,
+      // on error or abort the original stays unchanged.
       if (item.direction === 'download') {
         await localFs.mkdirp(localFs.dirname(item.localPath))
         const t = new Date(item.mtime)
@@ -315,7 +314,7 @@ class TransferQueue {
         item.status = 'cancelled'
       } else {
         item.status = 'error'
-        item.error = err.message || String(err)
+        item.error = localizeError(err.message || String(err))
       }
     } finally {
       this.controllers.delete(item.id)
@@ -326,8 +325,8 @@ class TransferQueue {
   }
 
   /**
-   * Bricht alles ab (mit `sessionId` nur diese Verbindung) und wartet höchstens `timeoutMs`, bis aktive Übertragungen
-   * ihre temporären Dateien aufgeräumt haben. Das muss vor dem Trennen geschehen, solange die Verbindung noch steht.
+   * Cancels everything (with `sessionId` only that connection) and waits at most `timeoutMs` until active transfers
+   * have cleaned up their temporary files. This must happen before disconnecting, while the connection is still up.
    */
   async settle(timeoutMs: number, sessionId?: string): Promise<void> {
     if (sessionId !== undefined) this.closing.add(sessionId)
@@ -337,12 +336,12 @@ class TransferQueue {
     while (busy() && Date.now() - start < timeoutMs) await new Promise((r) => setTimeout(r, 25))
   }
 
-  /** Die Verbindung ist getrennt: sie muss nicht länger als „wird getrennt“ geführt werden. */
+  /** The connection is closed: it no longer needs to be tracked as "closing". */
   release(sessionId: string): void {
     this.closing.delete(sessionId)
   }
 
-  // ---------- Fortschritt an den Renderer ----------
+  // ---------- Progress to the renderer ----------
   private ensureTimer(): void {
     if (this.timer) return
     this.lastTick = Date.now()
@@ -369,7 +368,7 @@ class TransferQueue {
         changed.map((i) => this.pub(i))
       )
     }
-    this.pump() // räumt abgebrochene Einträge aus den Warteschlangen
+    this.pump() // removes cancelled entries from the queues
     if (this.activeIds.size === 0 && this.queues.size === 0) {
       if (this.touchedSessions.size) {
         emit('transfer:idle', [...this.touchedSessions])

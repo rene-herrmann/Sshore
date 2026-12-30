@@ -24,7 +24,7 @@ class Terminals {
         this.terms.set(id, { stream, sessionId })
         stream.on('data', (d: Buffer) => emit('term:data', id, d))
         stream.stderr.on('data', (d: Buffer) => emit('term:data', id, d))
-        // Ohne Listener würde ein Schreibfehler (z. B. nach Verbindungsabbruch) als unbehandelter Fehler den Main-Prozess treffen
+        // Without a listener, a write error (e.g. after connection loss) would hit the main process as an unhandled error
         stream.on('error', () => undefined)
         stream.on('close', () => {
           this.terms.delete(id)

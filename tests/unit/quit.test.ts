@@ -8,62 +8,62 @@ type Quit = typeof import('../../src/main/quit')
 let q: Quit
 
 beforeEach(async () => {
-  vi.resetModules() // der Modulzustand (bestätigt, Zähler) soll pro Test neu beginnen
+  vi.resetModules() // the module state (confirmed, counter) should start fresh for each test
   h.show.mockReset()
   h.pending = false
   q = await import('../../src/main/quit')
 })
 
 describe('confirmQuit', () => {
-  it('fragt nicht nach, wenn nichts verloren geht', () => {
+  it('does not ask if nothing would be lost', () => {
     expect(q.confirmQuit(null)).toBe(true)
     expect(h.show).not.toHaveBeenCalled()
   })
 
-  it('fragt bei ungespeicherten Editoren und bricht bei "Abbrechen" ab', () => {
+  it('asks for unsaved editors and aborts on "Cancel"', () => {
     q.setDirtyCount(2)
     h.show.mockReturnValue(0)
     expect(q.confirmQuit(null)).toBe(false)
     expect(h.show).toHaveBeenCalledTimes(1)
   })
 
-  it('fragt beim Beenden auch wegen laufender Übertragungen', () => {
+  it('also asks because of running transfers when quitting', () => {
     h.pending = true
     h.show.mockReturnValue(1)
     expect(q.confirmQuit(null, 'app')).toBe(true)
     expect(h.show).toHaveBeenCalledTimes(1)
   })
 
-  // Das Fenster ist die einzige Oberfläche: mit ihm enden Verbindungen und Übertragungen (auch unter macOS).
-  it('fragt auch beim Schließen des Fensters wegen Übertragungen', () => {
+  // The window is the only UI: connections and transfers end with it (on macOS too).
+  it('also asks because of transfers when closing the window', () => {
     h.pending = true
     h.show.mockReturnValue(0)
     expect(q.confirmQuit(null, 'window')).toBe(false)
     expect(h.show).toHaveBeenCalledTimes(1)
   })
 
-  it('fragt auch wegen angemeldeter Zusatzprüfungen (z. B. nicht hochgeladene externe Änderungen)', () => {
+  it('also asks because of registered extra checks (e.g. external changes not uploaded)', () => {
     q.addQuitCheck(() => undefined)
     expect(q.confirmQuit(null, 'app')).toBe(true)
     expect(h.show).not.toHaveBeenCalled()
-    q.addQuitCheck(() => 'Nicht hochgeladene Änderung.')
+    q.addQuitCheck(() => 'Change not uploaded.')
     h.show.mockReturnValue(0)
     expect(q.confirmQuit(null, 'app')).toBe(false)
-    expect(h.show.mock.calls[0][0].detail).toMatch(/Nicht hochgeladene Änderung/)
+    expect(h.show.mock.calls[0][0].detail).toMatch(/Change not uploaded/)
   })
 
-  it('fragt beim Neuladen mit eigenem Text und merkt sich die Bestätigung nicht', () => {
+  it('asks with its own text on reload and does not remember the confirmation', () => {
     h.pending = true
     h.show.mockReturnValue(1)
     expect(q.confirmQuit(null, 'reload')).toBe(true)
     const opts = h.show.mock.calls[0][0]
-    expect(opts.message).toMatch(/neu laden/)
-    expect(opts.buttons[1]).toBe('Trotzdem neu laden')
+    expect(opts.message).toMatch(/reload/)
+    expect(opts.buttons[1]).toBe('Reload anyway')
     expect(q.confirmQuit(null, 'reload')).toBe(true)
     expect(h.show).toHaveBeenCalledTimes(2)
   })
 
-  it('merkt sich ein bestätigtes Beenden für die Folgeschritte (Fenster schließen, before-quit)', () => {
+  it('remembers a confirmed quit for the following steps (window close, before-quit)', () => {
     q.setDirtyCount(1)
     h.show.mockReturnValue(1)
     expect(q.confirmQuit(null, 'app')).toBe(true)
@@ -71,27 +71,27 @@ describe('confirmQuit', () => {
     expect(h.show).toHaveBeenCalledTimes(1)
   })
 
-  // Regression: ein bestätigtes Fensterschließen (macOS) schaltete alle späteren Rückfragen dauerhaft ab.
-  it('schaltet nach einem bestätigten Fensterschließen spätere Rückfragen nicht ab', () => {
+  // Regression: a confirmed window close (macOS) permanently disabled all later confirmations.
+  it('does not disable later confirmations after a confirmed window close', () => {
     q.setDirtyCount(1)
     h.show.mockReturnValue(1)
     expect(q.confirmQuit(null, 'window')).toBe(true)
-    q.resetDirtyCount() // Fenster ist weg
-    q.setDirtyCount(3) // neues Fenster, neue ungespeicherte Änderungen
+    q.resetDirtyCount() // the window is gone
+    q.setDirtyCount(3) // new window, new unsaved changes
     h.show.mockReturnValue(0)
     expect(q.confirmQuit(null, 'app')).toBe(false)
     expect(h.show).toHaveBeenCalledTimes(2)
   })
 
-  it('verwirft den Zähler einer verschwundenen Oberfläche', () => {
+  it('discards the counter of a UI that is gone', () => {
     q.setDirtyCount(4)
     q.resetDirtyCount()
     expect(q.confirmQuit(null)).toBe(true)
     expect(h.show).not.toHaveBeenCalled()
   })
 
-  it('ignoriert ungültige Zählerwerte', () => {
-    q.setDirtyCount('viele')
+  it('ignores invalid counter values', () => {
+    q.setDirtyCount('many')
     q.setDirtyCount(-3)
     q.setDirtyCount(Number.NaN)
     expect(q.confirmQuit(null)).toBe(true)

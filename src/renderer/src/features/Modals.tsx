@@ -17,9 +17,10 @@ import type { SyncAction, SyncDirection, SyncOptions } from '@shared/types'
 import { Modal, Spinner, Switch } from '../components/ui'
 import { confirmDialog, useStore } from '../store'
 import { errMsg, formatSize } from '../utils'
+import { msg } from '@shared/i18n'
 
 // ---------------------------------------------------------------------------------------------
-// Einstellungen
+// Settings
 // ---------------------------------------------------------------------------------------------
 export const ACCENTS = ['#6d7cff', '#3b9cff', '#19c3a6', '#4cc16b', '#f5a524', '#ff6b6b', '#ff5c8a', '#a56bff']
 
@@ -29,28 +30,28 @@ export function SettingsModal(): React.JSX.Element {
   const close = (): void => useStore.getState().setModal(null)
   return (
     <Modal
-      title="Einstellungen"
+      title={msg().settings}
       icon={SettingsIcon}
       onClose={close}
       width={500}
       footer={
         <button type="button" className="btn primary" onClick={close}>
-          Fertig
+          {msg().done}
         </button>
       }
     >
       <div className="settings">
         <div className="set-row">
           <div>
-            <div className="set-title">Erscheinungsbild</div>
-            <div className="set-sub">Hell, dunkel oder dem System folgen</div>
+            <div className="set-title">{msg().appearance}</div>
+            <div className="set-sub">{msg().appearanceHint}</div>
           </div>
           <div className="segmented compact">
             {(
               [
-                ['system', 'System', Monitor],
-                ['light', 'Hell', Sun],
-                ['dark', 'Dunkel', Moon]
+                ['system', msg().themeSystem, Monitor],
+                ['light', msg().themeLight, Sun],
+                ['dark', msg().themeDark, Moon]
               ] as const
             ).map(([v, l, I]) => (
               <button type="button" key={v} className={settings.theme === v ? 'on' : ''} onClick={() => void update({ theme: v })}>
@@ -61,7 +62,25 @@ export function SettingsModal(): React.JSX.Element {
         </div>
         <div className="set-row">
           <div>
-            <div className="set-title">Akzentfarbe</div>
+            <div className="set-title">{msg().language}</div>
+          </div>
+          <div className="segmented compact">
+            {(
+              [
+                ['system', msg().themeSystem],
+                ['en', 'English'],
+                ['de', 'Deutsch']
+              ] as const
+            ).map(([v, l]) => (
+              <button type="button" key={v} className={settings.language === v ? 'on' : ''} onClick={() => void update({ language: v })}>
+                {l}
+              </button>
+            ))}
+          </div>
+        </div>
+        <div className="set-row">
+          <div>
+            <div className="set-title">{msg().accentColor}</div>
           </div>
           <div className="swatches">
             {ACCENTS.map((c) => (
@@ -78,8 +97,8 @@ export function SettingsModal(): React.JSX.Element {
         </div>
         <div className="set-row">
           <div>
-            <div className="set-title">Parallele Übertragungen</div>
-            <div className="set-sub">Gleichzeitige Dateien pro Verbindung</div>
+            <div className="set-title">{msg().parallelTransfers}</div>
+            <div className="set-sub">{msg().parallelTransfersHint}</div>
           </div>
           <div className="stepper">
             <button type="button" className="icon-btn" onClick={() => void update({ concurrency: Math.max(1, settings.concurrency - 1) })}>
@@ -93,7 +112,7 @@ export function SettingsModal(): React.JSX.Element {
         </div>
         <div className="set-row">
           <div>
-            <div className="set-title">Editor-Schriftgröße</div>
+            <div className="set-title">{msg().editorFontSize}</div>
           </div>
           <div className="stepper">
             <button
@@ -113,14 +132,10 @@ export function SettingsModal(): React.JSX.Element {
             </button>
           </div>
         </div>
-        <Switch
-          label="Versteckte Dateien standardmäßig anzeigen"
-          checked={settings.showHidden}
-          onChange={(v) => void update({ showHidden: v })}
-        />
-        <Switch label="Vor dem Löschen nachfragen" checked={settings.confirmDelete} onChange={(v) => void update({ confirmDelete: v })} />
+        <Switch label={msg().showHiddenDefault} checked={settings.showHidden} onChange={(v) => void update({ showHidden: v })} />
+        <Switch label={msg().confirmBeforeDelete} checked={settings.confirmDelete} onChange={(v) => void update({ confirmDelete: v })} />
         <p className="set-foot">
-          Sshore {__APP_VERSION__} · Passwörter werden ausschließlich verschlüsselt im System-Schlüsselbund abgelegt.
+          Sshore {__APP_VERSION__} · {msg().passwordsFootnote}
         </p>
       </div>
     </Modal>
@@ -128,7 +143,7 @@ export function SettingsModal(): React.JSX.Element {
 }
 
 // ---------------------------------------------------------------------------------------------
-// Rechte (chmod)
+// Permissions (chmod)
 // ---------------------------------------------------------------------------------------------
 export function ChmodModal({
   sessionId,
@@ -138,9 +153,9 @@ export function ChmodModal({
   entries: { name: string; path: string; isDir: boolean; mode?: number }[]
 }): React.JSX.Element {
   const uid = useId()
-  // Sonderbits (setuid/setgid/sticky) bleiben erhalten
+  // Special bits (setuid/setgid/sticky) are preserved
   const [mode, setMode] = useState((entries[0]?.mode ?? 0o644) & 0o7777)
-  // Text im Oktalfeld während der Eingabe (null = aus den Rechten abgeleitet); sonst ließe sich das Feld nicht leeren
+  // Text in the octal field while typing (null = derived from the permissions); otherwise the field could not be cleared
   const [octalText, setOctalText] = useState<string | null>(null)
   const [recursive, setRecursive] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -154,16 +169,16 @@ export function ChmodModal({
     setMode((m) => m ^ b)
   }
   const rows: [string, number][] = [
-    ['Besitzer', 0o100],
-    ['Gruppe', 0o010],
-    ['Andere', 0o001]
+    [msg().owner, 0o100],
+    [msg().group, 0o010],
+    [msg().others, 0o001]
   ]
 
   const apply = async (): Promise<void> => {
     setBusy(true)
     try {
       for (const e of entries) await window.api.fs.chmod(sessionId, e.path, mode, recursive && e.isDir)
-      toast('success', 'Rechte geändert')
+      toast('success', msg().permissionsChanged)
       bump(sessionId)
       close()
     } catch (e) {
@@ -175,28 +190,28 @@ export function ChmodModal({
 
   return (
     <Modal
-      title="Rechte ändern"
+      title={msg().changePermissions}
       icon={Shield}
       onClose={close}
       width={420}
       footer={
         <>
           <button type="button" className="btn ghost" onClick={close}>
-            Abbrechen
+            {msg().cancel}
           </button>
           <button type="button" className="btn primary" disabled={busy} onClick={() => void apply()}>
-            {busy ? <Spinner /> : null} Anwenden
+            {busy ? <Spinner /> : null} {msg().apply}
           </button>
         </>
       }
     >
-      <p className="dialog-text">{entries.length === 1 ? entries[0].name : `${entries.length} Einträge`}</p>
+      <p className="dialog-text">{entries.length === 1 ? entries[0].name : msg().entries(entries.length)}</p>
       <div className="perm-grid">
         <div className="perm-row head">
           <span />
-          <span className="ph">Lesen</span>
-          <span className="ph">Schreiben</span>
-          <span className="ph">Ausführen</span>
+          <span className="ph">{msg().read}</span>
+          <span className="ph">{msg().write}</span>
+          <span className="ph">{msg().execute}</span>
         </div>
         {rows.map(([label, x]) => (
           <div key={label} className="perm-row">
@@ -208,7 +223,7 @@ export function ChmodModal({
         ))}
       </div>
       <div className="field" style={{ marginTop: 14 }}>
-        <label htmlFor={`${uid}-octal`}>Oktal</label>
+        <label htmlFor={`${uid}-octal`}>{msg().octal}</label>
         <input
           id={`${uid}-octal`}
           className="input mono"
@@ -224,28 +239,24 @@ export function ChmodModal({
           onBlur={() => setOctalText(null)}
         />
       </div>
-      {entries.length > 1 && <p className="dialog-text muted">Die Rechte werden für alle ausgewählten Einträge gesetzt.</p>}
-      {hasDir && <Switch label="Rekursiv auf Unterordner anwenden" checked={recursive} onChange={setRecursive} />}
-      {hasDir && recursive && (
-        <p className="dialog-text muted">
-          Ordner erhalten zusätzlich das Ausführen-Recht, wo Lesen erlaubt ist. Symbolische Links werden übersprungen.
-        </p>
-      )}
+      {entries.length > 1 && <p className="dialog-text muted">{msg().permissionsForAll}</p>}
+      {hasDir && <Switch label={msg().applyRecursively} checked={recursive} onChange={setRecursive} />}
+      {hasDir && recursive && <p className="dialog-text muted">{msg().recursiveHint}</p>}
     </Modal>
   )
 }
 
 // ---------------------------------------------------------------------------------------------
-// Synchronisation
+// Synchronization
 // ---------------------------------------------------------------------------------------------
-const typeMeta: Record<SyncAction['type'], { label: string; Icon: typeof Trash2; cls: string }> = {
-  upload: { label: 'Hochladen', Icon: ArrowUpFromLine, cls: 'ok' },
-  download: { label: 'Herunterladen', Icon: ArrowDownToLine, cls: 'ok' },
-  mkdirLocal: { label: 'Ordner (lokal)', Icon: FolderPlus, cls: 'muted' },
-  mkdirRemote: { label: 'Ordner (Server)', Icon: FolderPlus, cls: 'muted' },
-  deleteLocal: { label: 'Lokal löschen', Icon: Trash2, cls: 'err' },
-  deleteRemote: { label: 'Auf Server löschen', Icon: Trash2, cls: 'err' },
-  conflict: { label: 'Konflikt', Icon: AlertTriangle, cls: 'caution' }
+const typeMeta: Record<SyncAction['type'], { label: () => string; Icon: typeof Trash2; cls: string }> = {
+  upload: { label: () => msg().upload, Icon: ArrowUpFromLine, cls: 'ok' },
+  download: { label: () => msg().download, Icon: ArrowDownToLine, cls: 'ok' },
+  mkdirLocal: { label: () => msg().folderLocal, Icon: FolderPlus, cls: 'muted' },
+  mkdirRemote: { label: () => msg().folderServer, Icon: FolderPlus, cls: 'muted' },
+  deleteLocal: { label: () => msg().deleteLocal, Icon: Trash2, cls: 'err' },
+  deleteRemote: { label: () => msg().deleteOnServer, Icon: Trash2, cls: 'err' },
+  conflict: { label: () => msg().conflict, Icon: AlertTriangle, cls: 'caution' }
 }
 
 export function SyncModal({ sessionId }: { sessionId: string }): React.JSX.Element {
@@ -257,7 +268,7 @@ export function SyncModal({ sessionId }: { sessionId: string }): React.JSX.Eleme
   const [direction, setDirection] = useState<SyncDirection>('toRemote')
   const [del, setDel] = useState(false)
   const [actions, setActions] = useState<SyncAction[] | null>(null)
-  /** Die Optionen, mit denen `actions` berechnet wurden: Ausgeführt wird genau das, was angezeigt wird. */
+  /** The options `actions` was computed with: exactly what is shown gets executed. */
   const [compared, setCompared] = useState<SyncOptions | null>(null)
   const [selected, setSelected] = useState<Set<string>>(new Set())
   const [busy, setBusy] = useState<'compare' | 'run' | null>(null)
@@ -268,7 +279,7 @@ export function SyncModal({ sessionId }: { sessionId: string }): React.JSX.Eleme
   latestOpts.current = opts
   const sameOpts = (a: SyncOptions, b: SyncOptions): boolean =>
     a.localDir === b.localDir && a.remoteDir === b.remoteDir && a.direction === b.direction && a.deleteExtraneous === b.deleteExtraneous
-  // Konflikte sind nur ein Hinweis und nicht auswählbar
+  // Conflicts are informational only and cannot be selected
   const selectable = (actions ?? []).filter((a) => a.type !== 'conflict')
 
   const counts = useMemo(() => {
@@ -288,11 +299,11 @@ export function SyncModal({ sessionId }: { sessionId: string }): React.JSX.Eleme
     setCompared(null)
     try {
       const a = await window.api.sync.compare(used)
-      // Wurde währenddessen etwas geändert, gilt das Ergebnis nicht mehr für das, was im Dialog steht
+      // If something changed in the meantime, the result no longer matches what the dialog shows
       if (!sameOpts(used, latestOpts.current)) return
       setActions(a)
       setCompared(used)
-      // Konflikte werden nicht automatisch aufgelöst, sie sind nur ein Hinweis
+      // Conflicts are not resolved automatically, they are informational only
       setSelected(new Set(a.filter((x) => x.type !== 'conflict').map((x) => x.id)))
     } catch (e) {
       setError(errMsg(e))
@@ -306,12 +317,12 @@ export function SyncModal({ sessionId }: { sessionId: string }): React.JSX.Eleme
     const deletes = (counts.deleteLocal ?? 0) + (counts.deleteRemote ?? 0)
     if (deletes > 0) {
       const where = [
-        counts.deleteRemote ? `${counts.deleteRemote} auf dem Server (endgültig)` : '',
-        counts.deleteLocal ? `${counts.deleteLocal} lokal (Papierkorb)` : ''
+        counts.deleteRemote ? msg().deletesOnServer(counts.deleteRemote) : '',
+        counts.deleteLocal ? msg().deletesLocally(counts.deleteLocal) : ''
       ]
         .filter(Boolean)
-        .join(' und ')
-      const ok = await confirmDialog('Löschen bestätigen', `Die Synchronisation löscht ${where}. Fortfahren?`, 'Synchronisieren', true)
+        .join(msg().and)
+      const ok = await confirmDialog(msg().confirmDeletion, msg().syncDeletes(where), msg().synchronize, true)
       if (!ok) return
     }
     setBusy('run')
@@ -320,8 +331,8 @@ export function SyncModal({ sessionId }: { sessionId: string }): React.JSX.Eleme
         compared,
         actions.filter((a) => selected.has(a.id))
       )
-      if (errors.length) toast('error', `${errors.length} Fehler: ${errors[0]}`)
-      else toast('info', 'Synchronisation gestartet')
+      if (errors.length) toast('error', msg().syncErrors(errors.length, errors[0]))
+      else toast('info', msg().syncStarted)
       bump(sessionId)
       close()
     } catch (e) {
@@ -332,27 +343,27 @@ export function SyncModal({ sessionId }: { sessionId: string }): React.JSX.Eleme
 
   return (
     <Modal
-      title="Ordner synchronisieren"
+      title={msg().syncFolders}
       icon={FolderSync}
       onClose={close}
       width={720}
       footer={
         <>
           <button type="button" className="btn ghost" onClick={close}>
-            Abbrechen
+            {msg().cancel}
           </button>
           <button type="button" className="btn" disabled={!!busy || !localDir || !remoteDir} onClick={() => void compare()}>
-            {busy === 'compare' ? <Spinner /> : null} Vergleichen
+            {busy === 'compare' ? <Spinner /> : null} {msg().compare}
           </button>
           <button type="button" className="btn primary" disabled={!!busy || !actions || selected.size === 0} onClick={() => void run()}>
-            {busy === 'run' ? <Spinner /> : null} Synchronisieren ({selected.size})
+            {busy === 'run' ? <Spinner /> : null} {msg().synchronize} ({selected.size})
           </button>
         </>
       }
     >
       <div className="sync-paths">
         <div className="field">
-          <label htmlFor={`${uid}-local`}>Lokaler Ordner</label>
+          <label htmlFor={`${uid}-local`}>{msg().localFolder}</label>
           <input
             id={`${uid}-local`}
             className="input"
@@ -367,7 +378,7 @@ export function SyncModal({ sessionId }: { sessionId: string }): React.JSX.Eleme
         </div>
         <ArrowLeftRight size={16} className="faint sync-arrow" />
         <div className="field">
-          <label htmlFor={`${uid}-remote`}>Ordner auf dem Server</label>
+          <label htmlFor={`${uid}-remote`}>{msg().serverFolder}</label>
           <input
             id={`${uid}-remote`}
             className="input"
@@ -384,9 +395,9 @@ export function SyncModal({ sessionId }: { sessionId: string }): React.JSX.Eleme
       <div className="segmented" style={{ margin: '14px 0 4px' }}>
         {(
           [
-            ['toRemote', 'Lokal → Server', ArrowUpFromLine],
-            ['toLocal', 'Server → Lokal', ArrowDownToLine],
-            ['both', 'Beidseitig (Neueres gewinnt)', ArrowLeftRight]
+            ['toRemote', msg().toRemote, ArrowUpFromLine],
+            ['toLocal', msg().toLocal, ArrowDownToLine],
+            ['both', msg().bothWays, ArrowLeftRight]
           ] as const
         ).map(([v, l, I]) => (
           <button
@@ -405,11 +416,7 @@ export function SyncModal({ sessionId }: { sessionId: string }): React.JSX.Eleme
       </div>
       {direction !== 'both' && (
         <Switch
-          label={
-            direction === 'toRemote'
-              ? 'Dateien auf dem Server löschen, die lokal nicht existieren'
-              : 'Lokale Dateien löschen, die auf dem Server nicht existieren'
-          }
+          label={direction === 'toRemote' ? msg().deleteOnServerExtraneous : msg().deleteLocalExtraneous}
           checked={del}
           onChange={(v) => {
             setDel(v)
@@ -422,13 +429,13 @@ export function SyncModal({ sessionId }: { sessionId: string }): React.JSX.Eleme
       {actions && (
         <div className="sync-result">
           {actions.length === 0 ? (
-            <div className="sync-empty">Beide Ordner sind identisch – nichts zu tun.</div>
+            <div className="sync-empty">{msg().foldersIdentical}</div>
           ) : (
             <>
               <div className="sync-summary">
                 {(Object.keys(counts) as SyncAction['type'][]).map((t) => (
                   <span key={t} className={`chip ${typeMeta[t].cls}`}>
-                    {counts[t]} × {typeMeta[t].label}
+                    {counts[t]} × {typeMeta[t].label()}
                   </span>
                 ))}
                 {bytes > 0 && <span className="chip">{formatSize(bytes)}</span>}
@@ -441,7 +448,7 @@ export function SyncModal({ sessionId }: { sessionId: string }): React.JSX.Eleme
                     setSelected(selectable.every((a) => selected.has(a.id)) ? new Set() : new Set(selectable.map((a) => a.id)))
                   }
                 >
-                  {selectable.length > 0 && selectable.every((a) => selected.has(a.id)) ? 'Keine' : 'Alle'} auswählen
+                  {selectable.length > 0 && selectable.every((a) => selected.has(a.id)) ? msg().selectNone : msg().selectEverything}
                 </button>
               </div>
               <div className="sync-list">

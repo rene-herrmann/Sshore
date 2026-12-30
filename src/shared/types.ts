@@ -1,6 +1,6 @@
 export type AuthType = 'password' | 'key' | 'agent'
 
-/** Gespeichertes Profil. Geheimnisse (Passwort/Passphrase) verlassen den Main-Prozess nie. */
+/** Stored profile. Secrets (password/passphrase) never leave the main process. */
 export interface SiteProfile {
   id: string
   name: string
@@ -14,16 +14,16 @@ export interface SiteProfile {
   folder?: string
   color?: string
   bookmarks: string[]
-  /** true wenn ein Passwort/Passphrase gespeichert ist */
+  /** true if a password/passphrase is stored */
   hasSecret?: boolean
 }
 
-/** Eingabe vom Renderer beim Speichern/Verbinden. `secret` = Passwort bzw. Key-Passphrase. */
+/** Input from the renderer when saving/connecting. `secret` = password or key passphrase. */
 export interface SiteInput extends Omit<SiteProfile, 'id' | 'bookmarks' | 'hasSecret'> {
   id?: string
   bookmarks?: string[]
   secret?: string
-  /** Secret im Profil speichern (verschlüsselt über OS-Keychain) */
+  /** Store the secret in the profile (encrypted via OS keychain) */
   saveSecret?: boolean
 }
 
@@ -45,9 +45,9 @@ export interface FileEntry {
   isDir: boolean
   isSymlink: boolean
   size: number
-  /** ms seit Epoch */
+  /** ms since epoch */
   mtime: number
-  /** POSIX mode (nur remote/unix) */
+  /** POSIX mode (remote/unix only) */
   mode?: number
 }
 
@@ -58,7 +58,7 @@ export interface DirListing {
   entries: FileEntry[]
 }
 
-/** 'local' oder eine Session-ID */
+/** 'local' or a session ID */
 export type FsTarget = string
 
 export type TransferDirection = 'upload' | 'download'
@@ -95,11 +95,11 @@ export type SyncActionType = 'upload' | 'download' | 'deleteLocal' | 'deleteRemo
 export interface SyncAction {
   id: string
   type: SyncActionType
-  /** relativer Pfad mit '/' */
+  /** relative path with '/' */
   rel: string
   isDir: boolean
   size: number
-  /** ms, Quell-Änderungsdatum (für Up-/Downloads) */
+  /** ms, source modification time (for uploads/downloads) */
   mtime: number
   reason: string
 }
@@ -109,7 +109,7 @@ export interface HostKeyPrompt {
   host: string
   port: number
   fingerprint: string
-  /** gespeicherter, abweichender Fingerprint */
+  /** stored, differing fingerprint */
   previous?: string
 }
 
@@ -129,6 +129,7 @@ export interface TextFile {
 
 export interface AppSettings {
   theme: 'dark' | 'light' | 'system'
+  language: 'en' | 'de' | 'system'
   accent: string
   concurrency: number
   showHidden: boolean
@@ -138,6 +139,7 @@ export interface AppSettings {
 
 export const DEFAULT_SETTINGS: AppSettings = {
   theme: 'system',
+  language: 'system',
   accent: '#6d7cff',
   concurrency: 3,
   showHidden: true,

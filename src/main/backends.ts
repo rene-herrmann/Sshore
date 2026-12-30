@@ -8,10 +8,11 @@ import type { Attributes, SFTPWrapper } from 'ssh2'
 import type { DirListing, FileEntry, TextFile } from '@shared/types'
 import { type AtomicFs, atomicWrite, siblingPath } from './atomic'
 import { expandTilde, isSafeRemoteName } from './paths'
+import { msg } from '@shared/i18n'
 
 export const MAX_TEXT_BYTES = 5 * 1024 * 1024
 
-/** Fehlercode, wenn das Verschieben in den Papierkorb nicht möglich ist (der Aufrufer kann dauerhaftes Löschen anbieten). */
+/** Error code if moving to the trash is not possible (the caller may offer permanent deletion). */
 export const TRASH_UNAVAILABLE = 'TRASH_UNAVAILABLE'
 
 export interface PathStat {
@@ -21,7 +22,7 @@ export interface PathStat {
   mode?: number
 }
 
-/** Gemeinsame Schnittstelle für lokales Dateisystem und SFTP. */
+/** Common interface for the local file system and SFTP. */
 export interface FsBackend {
   readonly sep: '/' | '\\'
   list(path: string): Promise<DirListing>
@@ -46,8 +47,8 @@ export function looksBinary(buf: Buffer): boolean {
 const utf8 = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true })
 
 /**
- * Dekodiert Dateiinhalt strikt als UTF-8. Andere Kodierungen (z. B. Latin-1) würden beim Speichern
- * unwiderruflich zu Ersatzzeichen werden, daher wird der Inhalt abgelehnt ('NOT_UTF8').
+ * Decodes file content strictly as UTF-8. Other encodings (e.g. Latin-1) would irreversibly turn into
+ * replacement characters on save, so the content is rejected ('NOT_UTF8').
  */
 export function decodeText(buf: Buffer): string {
   if (looksBinary(buf)) throw new Error('BINARY')
@@ -58,10 +59,10 @@ export function decodeText(buf: Buffer): string {
   }
 }
 
-/** true, wenn beide Pfade auf dieselbe Datei zeigen (gleiche Inode), z. B. "foo" und "Foo" auf einem case-insensitiven Dateisystem. */
+/** true if both paths point to the same file (same inode), e.g. "foo" and "Foo" on a case-insensitive file system. */
 export async function isSameFile(a: string, b: string): Promise<boolean> {
   try {
-    // BigInt: Dateikennungen unter Windows (NTFS) haben 64 Bit und gingen als Zahl verloren
+    // BigInt: file IDs on Windows (NTFS) have 64 bits and would be lost as a number
     const [x, y] = await Promise.all([fs.lstat(a, { bigint: true }), fs.lstat(b, { bigint: true })])
     return x.dev === y.dev && x.ino === y.ino && x.ino !== 0n
   } catch {
@@ -69,13 +70,13 @@ export async function isSameFile(a: string, b: string): Promise<boolean> {
   }
 }
 
-/** Ordner brauchen für jede gesetzte Lese-Berechtigung auch das Ausführen-Bit (wie `chmod -R X`). */
+/** Folders also need the execute bit for every read permission that is set (like `chmod -R X`). */
 export function dirModeFor(mode: number): number {
   return mode | ((mode & 0o444) >> 2)
 }
 
 // ---------------------------------------------------------------------------------------------
-// Lokal
+// Local
 // ---------------------------------------------------------------------------------------------
 export class LocalFs implements FsBackend {
   readonly sep = nodePath.sep as '/' | '\\'
@@ -89,7 +90,7 @@ export class LocalFs implements FsBackend {
   }
 
   async list(path: string): Promise<DirListing> {
-    // Relative Pfade gelten ab dem Home-Verzeichnis (wie beim Server), nicht ab dem Arbeitsverzeichnis des Prozesses
+    // Relative paths start at the home directory (as on the server), not at the process working directory
     const dir = nodePath.resolve(homedir(), expandTilde(path, homedir(), nodePath.sep as '/' | '\\'))
     const names = await fs.readdir(dir)
     const entries: FileEntry[] = []
@@ -105,7 +106,7 @@ export class LocalFs implements FsBackend {
               try {
                 st = await fs.stat(full)
               } catch {
-                /* defekter Symlink */
+                /* broken symlink */
               }
             }
             return {
@@ -149,7 +150,7 @@ export class LocalFs implements FsBackend {
     await fs.rename(from, to)
   }
 
-  /** Standard: Papierkorb. Ohne `permanent` wird nie still dauerhaft gelöscht. */
+  /** Default: trash. Never deletes permanently without `permanent`. */
   async remove(path: string, _isDir: boolean, permanent = false): Promise<void> {
     if (permanent) {
       await fs.rm(path, { recursive: true, force: false })
@@ -170,7 +171,7 @@ export class LocalFs implements FsBackend {
     await this.chmodTree(await fs.realpath(path), mode)
   }
 
-  /** Symlinks werden übersprungen (keine Zyklen, keine Änderungen außerhalb des Baums). */
+  /** Symlinks are skipped (no cycles, no changes outside the tree). */
   private async chmodTree(path: string, mode: number): Promise<void> {
     const l = await fs.lstat(path)
     if (l.isSymbolicLink()) return
@@ -194,13 +195,13 @@ export class LocalFs implements FsBackend {
       const cur = await this.stat(path)
       if (cur && Math.abs(cur.mtime - expectedMtime) > 1) throw new Error('CONFLICT')
     }
-    // Atomar (siehe atomic.ts): bei Abbruch bleibt das Original unverändert, Rechte und Symlinks bleiben erhalten.
+    // Atomic (see atomic.ts): on abort the original stays unchanged, permissions and symlinks are kept.
     await atomicWrite(this.atomic, path, randomUUID(), (dest) => fs.writeFile(dest, content, 'utf8'))
     const st = await fs.stat(path)
     return { content, size: st.size, mtime: st.mtimeMs }
   }
 
-  /** Bausteine für atomares Schreiben auf dem lokalen Dateisystem. */
+  /** Building blocks for atomic writes on the local file system. */
   readonly atomic: AtomicFs = {
     resolve: async (path) => {
       const target = await fs.realpath(path).catch(() => path)
@@ -220,7 +221,7 @@ export class LocalFs implements FsBackend {
       try {
         await fs.chown(path, uid, gid)
       } catch {
-        // fremder Besitzer ist ohne Root nicht setzbar – wenigstens die Gruppe übernehmen (soweit erlaubt)
+        // a foreign owner cannot be set without root – at least take over the group (where allowed)
         await fs.chown(path, -1, gid).catch(() => undefined)
       }
     },
@@ -228,7 +229,7 @@ export class LocalFs implements FsBackend {
     remove: (path) => fs.rm(path, { force: true })
   }
 
-  /** Windows: Laufwerksbuchstaben */
+  /** Windows: drive letters */
   async drives(): Promise<string[]> {
     if (process.platform !== 'win32') return ['/']
     const out: string[] = []
@@ -238,7 +239,7 @@ export class LocalFs implements FsBackend {
         await fs.access(d)
         out.push(d)
       } catch {
-        /* nicht vorhanden */
+        /* not present */
       }
     }
     return out
@@ -259,7 +260,7 @@ function call<T>(fn: (cb: Cb<T>) => unknown): Promise<T> {
   })
 }
 
-/** Macht einen nicht absoluten Serverpfad (leer, `.`, `~`, `~/x`, `x/y`) zu einem absoluten. */
+/** Turns a non-absolute server path (empty, `.`, `~`, `~/x`, `x/y`) into an absolute one. */
 export function resolveFromHome(path: string, home: string): string {
   const p = path.trim()
   if (p === '' || p === '.') return home
@@ -293,14 +294,14 @@ export class RemoteFs implements FsBackend {
   }
 
   async list(path: string): Promise<DirListing> {
-    // Alles, was nicht absolut ist, gilt relativ zum Home-Verzeichnis: Breadcrumbs und "Ordner hoch" brauchen einen absoluten Pfad
+    // Anything not absolute is relative to the home directory: breadcrumbs and "folder up" need an absolute path
     const home = path.startsWith('/') ? '' : await this.realpath('.')
     const dir = home ? resolveFromHome(path, home) : posix.normalize(path)
     const raw = await call<{ filename: string; attrs: Attributes }[]>((cb) => this.sftp.readdir(dir, cb))
     const entries: FileEntry[] = []
     const links: FileEntry[] = []
     for (const r of raw) {
-      // Namen eines (nicht vertrauenswürdigen) Servers dürfen keine Pfadtrenner enthalten (lokale Pfade prüft der Aufrufer).
+      // Names from an (untrusted) server must not contain path separators (the caller checks local paths).
       if (!isSafeRemoteName(r.filename)) continue
       const mode = r.attrs.mode ?? 0
       const isLink = (mode & S_IFMT) === S_IFLNK
@@ -316,7 +317,7 @@ export class RemoteFs implements FsBackend {
       entries.push(e)
       if (isLink) links.push(e)
     }
-    // Symlinks auflösen, damit Ordner-Links als Ordner erscheinen
+    // Resolve symlinks so that folder links appear as folders
     const chunk = 16
     for (let i = 0; i < links.length; i += chunk) {
       await Promise.all(
@@ -324,12 +325,12 @@ export class RemoteFs implements FsBackend {
           try {
             const a = await this.statRaw(e.path)
             e.isDir = ((a.mode ?? 0) & S_IFMT) === S_IFDIR
-            // Rechte des Ziels: chmod folgt dem Link, der Dialog muss also dessen Rechte zeigen (der Link selbst hat immer 0777)
+            // Permissions of the target: chmod follows the link, so the dialog must show its permissions (the link itself always has 0777)
             e.mode = (a.mode ?? 0) & 0o7777
             e.size = e.isDir ? 0 : (a.size ?? 0)
             e.mtime = (a.mtime ?? 0) * 1000
           } catch {
-            /* defekter Link */
+            /* broken link */
           }
         })
       )
@@ -358,7 +359,7 @@ export class RemoteFs implements FsBackend {
   async mkdirp(path: string): Promise<void> {
     const st = await this.stat(path)
     if (st) {
-      if (!st.isDir) throw new Error(`${path} ist kein Ordner`)
+      if (!st.isDir) throw new Error(msg().notAFolder(path))
       return
     }
     const parent = posix.dirname(path)
@@ -366,7 +367,7 @@ export class RemoteFs implements FsBackend {
     try {
       await this.mkdir(path)
     } catch (e) {
-      // Race: inzwischen angelegt
+      // Race: created in the meantime
       if (!(await this.stat(path))?.isDir) throw e
     }
   }
@@ -376,7 +377,7 @@ export class RemoteFs implements FsBackend {
   }
 
   async remove(path: string, isDir: boolean): Promise<void> {
-    // Ein Symlink auf einen Ordner wird nur entfernt: sein Ziel darf nicht durchlaufen werden
+    // A symlink to a folder is only removed: its target must not be traversed
     if (isDir && (((await this.lstatRaw(path)).mode ?? 0) & S_IFMT) === S_IFLNK) isDir = false
     if (!isDir) {
       await call<void>((cb) => this.sftp.unlink(path, cb))
@@ -399,7 +400,7 @@ export class RemoteFs implements FsBackend {
     await this.chmodTree(await this.realpath(path), mode)
   }
 
-  /** Symlinks werden übersprungen (keine Zyklen, keine Änderungen außerhalb des Baums). */
+  /** Symlinks are skipped (no cycles, no changes outside the tree). */
   private async chmodTree(path: string, mode: number): Promise<void> {
     const l = await this.lstatRaw(path)
     const type = (l.mode ?? 0) & S_IFMT
@@ -417,9 +418,9 @@ export class RemoteFs implements FsBackend {
   }
 
   /**
-   * Ersetzt `to` durch `from`. Mit der OpenSSH-Erweiterung `posix-rename` geschieht das atomar.
-   * Fehlt sie, wird das Ziel zuerst zur Seite gelegt (SFTP-`rename` überschreibt nicht) und bei einem Fehler zurückgeholt:
-   * Das Original geht so in keinem Schritt verloren.
+   * Replaces `to` with `from`. With the OpenSSH extension `posix-rename` this happens atomically.
+   * Without it, the target is first moved aside (SFTP `rename` does not overwrite) and restored on error:
+   * This way the original is never lost at any step.
    */
   async replace(from: string, to: string): Promise<void> {
     const sftp = this.sftp as unknown as { ext_openssh_rename?: (a: string, b: string, cb: Cb<void>) => unknown }
@@ -429,7 +430,7 @@ export class RemoteFs implements FsBackend {
         await call<void>((cb) => posixRename.call(sftp, from, to, cb))
         return
       } catch (e) {
-        // Nur "Server unterstützt die Erweiterung nicht" führt zum klassischen Weg; echte Fehler (Rechte, fehlende Datei) nicht
+        // Only "server does not support the extension" falls back to the classic way; real errors (permissions, missing file) do not
         if (!/does not support/i.test((e as Error).message)) throw e
       }
     }
@@ -442,7 +443,7 @@ export class RemoteFs implements FsBackend {
     try {
       await this.rename(from, to)
     } catch (e) {
-      await this.rename(backup, to).catch(() => undefined) // gelingt auch das nicht, bleibt das Original unter `backup` erhalten
+      await this.rename(backup, to).catch(() => undefined) // if that fails too, the original is preserved as `backup`
       throw e
     }
     await call<void>((cb) => this.sftp.unlink(backup, cb)).catch(() => undefined)
@@ -464,7 +465,7 @@ export class RemoteFs implements FsBackend {
       const cur = await this.stat(path)
       if (cur && Math.abs(cur.mtime - expectedMtime) > 1) throw new Error('CONFLICT')
     }
-    // Atomar (siehe atomic.ts): bei Abbruch bleibt das Original unverändert, Rechte und Symlinks bleiben erhalten.
+    // Atomic (see atomic.ts): on abort the original stays unchanged, permissions and symlinks are kept.
     await atomicWrite(this.atomic, path, randomUUID(), (dest) =>
       call<void>((cb) => this.sftp.writeFile(dest, Buffer.from(content, 'utf8'), cb))
     )
@@ -472,7 +473,7 @@ export class RemoteFs implements FsBackend {
     return { content, size: st.size ?? 0, mtime: (st.mtime ?? 0) * 1000 }
   }
 
-  /** Bausteine für atomares Schreiben per SFTP. */
+  /** Building blocks for atomic writes via SFTP. */
   readonly atomic: AtomicFs = {
     resolve: async (path) => {
       const target = await this.realpath(path).catch(() => path)
@@ -492,7 +493,7 @@ export class RemoteFs implements FsBackend {
       try {
         await call<void>((cb) => this.sftp.chown(path, uid, gid, cb))
       } catch {
-        // fremder Besitzer ist ohne Root nicht setzbar – wenigstens die Gruppe übernehmen (soweit erlaubt)
+        // a foreign owner cannot be set without root – at least take over the group (where allowed)
         const own = await this.statRaw(path).catch(() => undefined)
         if (own?.uid !== undefined) await call<void>((cb) => this.sftp.chown(path, own.uid, gid, cb)).catch(() => undefined)
       }

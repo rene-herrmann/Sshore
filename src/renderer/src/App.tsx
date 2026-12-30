@@ -5,6 +5,7 @@ import { ConnectionsPage } from './features/ConnectionsPage'
 import { ChmodModal, SettingsModal, SyncModal } from './features/Modals'
 import { SessionView } from './features/SessionView'
 import { useStore } from './store'
+import { msg } from '@shared/i18n'
 
 function useDark(): boolean {
   const theme = useStore((s) => s.settings.theme)
@@ -60,7 +61,7 @@ export default function App(): React.JSX.Element {
         <div className="tabstrip">
           <button type="button" className={`apptab home ${active === 'home' ? 'on' : ''}`} onClick={() => setActive('home')}>
             <Server size={14} />
-            <span>Verbindungen</span>
+            <span>{msg().connections}</span>
           </button>
           {order.map((id) => {
             const s = sessions[id]
@@ -88,19 +89,19 @@ export default function App(): React.JSX.Element {
                     e.stopPropagation()
                     void requestCloseSession(id)
                   }}
-                  title="Verbindung schließen"
+                  title={msg().closeConnection}
                 >
                   <X size={12} />
                 </button>
               </div>
             )
           })}
-          <button type="button" className="icon-btn" title="Neue Verbindung" onClick={() => setActive('home')}>
+          <button type="button" className="icon-btn" title={msg().newConnection} onClick={() => setActive('home')}>
             <Plus size={15} />
           </button>
         </div>
         <div className="grow drag" />
-        <button type="button" className="icon-btn nodrag" title="Einstellungen (Strg/⌘ + ,)" onClick={() => setModal({ kind: 'settings' })}>
+        <button type="button" className="icon-btn nodrag" title={msg().settingsShortcut} onClick={() => setModal({ kind: 'settings' })}>
           <Settings size={16} />
         </button>
         <div className="overlay-gap" />

@@ -13,6 +13,7 @@ import {
   type LucideIcon
 } from 'lucide-react'
 import type { FileEntry } from '@shared/types'
+import { localizeError } from '@shared/errors'
 
 export function formatSize(bytes: number): string {
   if (!bytes || bytes < 0) return '0 B'
@@ -22,7 +23,7 @@ export function formatSize(bytes: number): string {
     return v >= 100 || i === 0 ? v.toFixed(0) : v.toFixed(1)
   }
   let i = Math.min(units.length - 1, Math.floor(Math.log(bytes) / Math.log(1024)))
-  // Nach dem Runden nie "1024 KB" anzeigen, sondern die nächste Einheit nehmen
+  // Never show "1024 KB" after rounding, take the next unit instead
   if (i < units.length - 1 && Number(text(i)) >= 1024) i++
   return `${text(i)} ${units[i]}`
 }
@@ -67,7 +68,7 @@ export function splitPath(path: string, sep: '/' | '\\'): Crumb[] {
     }
     return out
   }
-  // UNC-Pfade: \\server\freigabe\ordner
+  // UNC paths: \\server\share\folder
   if (path.startsWith('\\\\')) {
     const unc = path.slice(2).split('\\').filter(Boolean)
     const out: Crumb[] = []
@@ -158,12 +159,12 @@ export function iconFor(name: string, isDir: boolean, isSymlink: boolean): { Ico
 }
 
 export function errMsg(e: unknown): string {
-  return e instanceof Error ? e.message : String(e)
+  return localizeError(e instanceof Error ? e.message : String(e))
 }
 
 export type SortKey = 'name' | 'size' | 'mtime' | 'mode'
 
-/** Sortiert Einträge: Ordner zuerst, dann nach Schlüssel; Gleichstand nach Name. */
+/** Sorts entries: folders first, then by key; ties by name. */
 export function sortEntries(list: FileEntry[], key: SortKey, dir: 1 | -1): FileEntry[] {
   return [...list].sort((a, b) => {
     if (a.isDir !== b.isDir) return a.isDir ? -1 : 1
@@ -177,8 +178,8 @@ export function sortEntries(list: FileEntry[], key: SortKey, dir: 1 | -1): FileE
 }
 
 /**
- * Wandelt eine Dateimaske (`*.log; backup-?`, mehrere durch `;` oder `,` getrennt) in einen
- * nicht zwischen Groß-/Kleinschreibung unterscheidenden regulären Ausdruck um. `null`, wenn die Maske leer ist.
+ * Turns a file mask (`*.log; backup-?`, several separated by `;` or `,`) into a
+ * case-insensitive regular expression. `null` if the mask is empty.
  */
 export function maskToRegExp(mask: string): RegExp | null {
   const parts = mask
@@ -195,7 +196,7 @@ export function maskToRegExp(mask: string): RegExp | null {
   return new RegExp(`^(?:${parts.join('|')})$`, 'i')
 }
 
-/** Liefert eine Funktion, die Dateinamen für Konfliktprüfungen vergleichbar macht (optional ohne Groß-/Kleinschreibung). */
+/** Returns a function that makes file names comparable for conflict checks (optionally ignoring case). */
 export function nameKey(caseInsensitive: boolean): (name: string) => string {
   return caseInsensitive ? (name) => name.toLowerCase() : (name) => name
 }

@@ -1,21 +1,21 @@
 ---
-name: Fehler melden
-about: Etwas funktioniert nicht wie erwartet
+name: Report a bug
+about: Something does not work as expected
 labels: bug
 ---
 
-**Was ist passiert?**
+**What happened?**
 
-**Schritte zum Nachstellen**
+**Steps to reproduce**
 1.
 2.
 
-**Erwartetes Verhalten**
+**Expected behaviour**
 
-**Umgebung**
-- Sshore-Version:
-- Betriebssystem:
-- SFTP-Server (z. B. OpenSSH 9.x):
+**Environment**
+- Sshore version:
+- Operating system:
+- SFTP server (e.g. OpenSSH 9.x):
 
-> Bitte keine Passwörter, Schlüssel oder interne Hostnamen in Logs/Screenshots posten.
-> Sicherheitslücken bitte nicht hier, sondern wie in SECURITY.md beschrieben melden.
+> Please do not post passwords, keys or internal host names in logs/screenshots.
+> Please do not report security vulnerabilities here; follow SECURITY.md instead.

@@ -1,6 +1,6 @@
-# Lokaler SFTP-Testserver für die Entwicklung:  docker compose up -d
-# Verbinden mit: Host 127.0.0.1, Port 2222, Benutzer "demo", Passwort "demo"
-# Der Port ist bewusst nur an localhost gebunden (schwaches Passwort!).
+# Local SFTP test server for development:  docker compose up -d
+# Connect with: host 127.0.0.1, port 2222, user "demo", password "demo"
+# The port is deliberately bound to localhost only (weak password!).
 services:
   sftp:
     image: atmoz/sftp:alpine

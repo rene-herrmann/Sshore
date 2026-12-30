@@ -38,11 +38,11 @@ export interface SshoreApi {
     list(target: FsTarget, path: string): Promise<DirListing>
     mkdir(target: FsTarget, path: string): Promise<void>
     rename(target: FsTarget, from: string, to: string): Promise<void>
-    /** Lokal: Papierkorb; schlägt das fehl, wird mit `TRASH_UNAVAILABLE` abgelehnt – dann mit `permanent` erneut aufrufen. */
+    /** Local: trash; if that fails, rejects with `TRASH_UNAVAILABLE` – then call again with `permanent`. */
     remove(target: FsTarget, path: string, isDir: boolean, permanent?: boolean): Promise<void>
     chmod(target: FsTarget, path: string, mode: number, recursive: boolean): Promise<void>
     readText(target: FsTarget, path: string): Promise<TextFile>
-    /** Legt eine leere Datei an; lehnt ab, wenn der Name schon vergeben ist (auch bei anderer Groß-/Kleinschreibung). */
+    /** Creates an empty file; rejects if the name is already taken (also with different letter case). */
     createFile(target: FsTarget, path: string): Promise<void>
     writeText(target: FsTarget, path: string, content: string, expectedMtime?: number): Promise<TextFile>
     drives(): Promise<string[]>
@@ -55,7 +55,7 @@ export interface SshoreApi {
     enqueue(sessionId: string, direction: TransferDirection, sources: string[], destDir: string): Promise<void>
     list(): Promise<TransferItem[]>
     cancel(id: string): Promise<void>
-    /** Betrifft nur die Übertragungen der angegebenen Verbindung. */
+    /** Affects only the transfers of the given connection. */
     cancelAll(sessionId: string): Promise<void>
     retry(id: string): Promise<void>
     clearFinished(sessionId: string): Promise<void>
@@ -77,7 +77,7 @@ export interface SshoreApi {
   }
   app: {
     setTheme(theme: AppSettings['theme'], dark: boolean): void
-    /** Meldet die Anzahl ungespeicherter Editor-Tabs (für die Rückfrage beim Beenden). */
+    /** Reports the number of unsaved editor tabs (for the confirmation when quitting). */
     setDirty(count: number): void
     pathForFile(file: File): string
   }

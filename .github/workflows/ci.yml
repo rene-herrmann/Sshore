@@ -29,7 +29,7 @@ jobs:
       - run: npm ci
       - run: npm run check
       - run: npm run typecheck
-      - name: Lokalen SFTP-Testserver (OpenSSH) vorbereiten
+      - name: Prepare local SFTP test server (OpenSSH)
         if: runner.os == 'Linux'
         run: |
           ssh-keygen -q -t ed25519 -N '' -f "$RUNNER_TEMP/sshore_key"
@@ -39,12 +39,12 @@ jobs:
           sudo systemctl start ssh
           echo "SSHORE_TEST_SSH=127.0.0.1:22:$(whoami):$RUNNER_TEMP/sshore_key" >> "$GITHUB_ENV"
           echo "SSHORE_TEST_DIR=$RUNNER_TEMP/sshore-remote" >> "$GITHUB_ENV"
-      - name: Unit- und Integrationstests
+      - name: Unit and integration tests
         run: npm test
       - run: npm run build
 
   package:
-    name: Paket (${{ matrix.os }})
+    name: Package (${{ matrix.os }})
     needs: check
     strategy:
       fail-fast: false

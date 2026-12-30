@@ -23,7 +23,7 @@ const entry = (name: string, o: Partial<FileEntry> = {}): FileEntry => ({
   ...o
 })
 
-describe('Formatierung', () => {
+describe('Formatting', () => {
   it('formatSize', () => {
     expect(formatSize(0)).toBe('0 B')
     expect(formatSize(-5)).toBe('0 B')
@@ -31,7 +31,7 @@ describe('Formatierung', () => {
     expect(formatSize(1536)).toBe('1.5 KB')
     expect(formatSize(5 * 1024 * 1024)).toBe('5.0 MB')
     expect(formatSize(250 * 1024 ** 3)).toBe('250 GB')
-    // Knapp unter der Einheitsgrenze nie "1024 KB"
+    // Just below the unit boundary never "1024 KB"
     expect(formatSize(1_048_300)).toBe('1.0 MB')
     expect(formatSize(1024 * 1023 + 600)).toBe('1.0 MB')
     expect(formatSize(1024 * 1023)).toBe('1023 KB')
@@ -50,7 +50,7 @@ describe('Formatierung', () => {
   })
 })
 
-describe('Pfade', () => {
+describe('Paths', () => {
   it('splitPath (Unix)', () => {
     expect(splitPath('/var/www', '/')).toEqual([
       { name: '/', path: '/' },
@@ -83,14 +83,14 @@ describe('Pfade', () => {
 
 describe('sortEntries', () => {
   const list = [entry('b.txt', { size: 5 }), entry('a.txt', { size: 9 }), entry('z', { isDir: true }), entry('file10'), entry('file2')]
-  it('Ordner stehen immer vorn, Namen natürlich sortiert', () => {
+  it('folders always come first, names are sorted naturally', () => {
     expect(sortEntries(list, 'name', 1).map((e) => e.name)).toEqual(['z', 'a.txt', 'b.txt', 'file2', 'file10'])
     expect(sortEntries(list, 'name', -1).map((e) => e.name)[0]).toBe('z')
   })
-  it('nach Größe absteigend', () => {
+  it('by size, descending', () => {
     expect(sortEntries(list, 'size', -1).map((e) => e.name)).toEqual(['z', 'a.txt', 'b.txt', 'file2', 'file10'])
   })
-  it('verändert die Eingabe nicht', () => {
+  it('does not modify the input', () => {
     const copy = [...list]
     sortEntries(list, 'size', 1)
     expect(list).toEqual(copy)
@@ -98,7 +98,7 @@ describe('sortEntries', () => {
 })
 
 describe('maskToRegExp', () => {
-  it('unterstützt * und ? sowie mehrere Muster', () => {
+  it('supports * and ? and several patterns', () => {
     const re = maskToRegExp('*.log; backup-?')!
     expect(re.test('server.log')).toBe(true)
     expect(re.test('SERVER.LOG')).toBe(true)
@@ -106,18 +106,18 @@ describe('maskToRegExp', () => {
     expect(re.test('backup-12')).toBe(false)
     expect(re.test('server.txt')).toBe(false)
   })
-  it('behandelt Regex-Sonderzeichen wörtlich', () => {
+  it('treats regex special characters literally', () => {
     const re = maskToRegExp('a.b(1)+[x]')!
     expect(re.test('a.b(1)+[x]')).toBe(true)
     expect(re.test('aXb(1)+[x]')).toBe(false)
   })
-  it('liefert null bei leerer Maske', () => {
+  it('returns null for an empty mask', () => {
     expect(maskToRegExp('  ; ,')).toBeNull()
   })
 })
 
 describe('nameKey', () => {
-  it('vergleicht je nach Einstellung mit oder ohne Groß-/Kleinschreibung', () => {
+  it('compares with or without letter case depending on the setting', () => {
     expect(nameKey(true)('README.md')).toBe(nameKey(true)('readme.MD'))
     expect(nameKey(false)('README.md')).not.toBe(nameKey(false)('readme.md'))
   })

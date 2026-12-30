@@ -4,6 +4,7 @@ import '@xterm/xterm/css/xterm.css'
 import { RotateCw } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { errMsg } from '../utils'
+import { msg } from '@shared/i18n'
 
 const darkTheme = {
   background: '#101218',
@@ -41,7 +42,7 @@ export function TerminalTab({ sessionId, visible, dark }: { sessionId: string; v
   const [closed, setClosed] = useState(false)
   const [run, setRun] = useState(0)
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: Terminal wird nur pro Verbindung bzw. Neustart neu aufgebaut; Theme und Größe haben eigene Effekte
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the terminal is only rebuilt per connection or restart; theme and size have their own effects
   useEffect(() => {
     if (!host.current) return
     setClosed(false)
@@ -68,7 +69,7 @@ export function TerminalTab({ sessionId, visible, dark }: { sessionId: string; v
     })
     const offClosed = window.api.on('term:closed', (tid: string) => {
       if (tid === id) {
-        term.write('\r\n\x1b[2m[Sitzung beendet]\x1b[0m\r\n')
+        term.write(`\r\n\x1b[2m[${msg().sessionEnded}]\x1b[0m\r\n`)
         setClosed(true)
       }
     })
@@ -88,7 +89,7 @@ export function TerminalTab({ sessionId, visible, dark }: { sessionId: string; v
         term.focus()
       })
       .catch((e) => {
-        term.write(`\x1b[31mTerminal konnte nicht gestartet werden: ${errMsg(e)}\x1b[0m\r\n`)
+        term.write(`\x1b[31m${msg().terminalFailed(errMsg(e))}\x1b[0m\r\n`)
         setClosed(true)
       })
 
@@ -97,7 +98,7 @@ export function TerminalTab({ sessionId, visible, dark }: { sessionId: string; v
         try {
           fit.fit()
         } catch {
-          /* noch nicht sichtbar */
+          /* not visible yet */
         }
       }
     })
@@ -123,7 +124,7 @@ export function TerminalTab({ sessionId, visible, dark }: { sessionId: string; v
         try {
           fitRef.current?.fit()
         } catch {
-          /* ignorieren */
+          /* ignore */
         }
         termRef.current?.focus()
       })
@@ -135,7 +136,7 @@ export function TerminalTab({ sessionId, visible, dark }: { sessionId: string; v
       <div className="term-host" ref={host} />
       {closed && (
         <button type="button" className="btn term-restart" onClick={() => setRun((r) => r + 1)}>
-          <RotateCw size={14} /> Neue Sitzung
+          <RotateCw size={14} /> {msg().newSession}
         </button>
       )}
     </div>

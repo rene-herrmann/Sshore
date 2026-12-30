@@ -1,41 +1,43 @@
-# Mitwirken
+# Contributing
 
-Danke für dein Interesse an Sshore! Fehlerberichte, Ideen und Pull Requests sind willkommen.
+Thanks for your interest in Sshore! Bug reports, ideas and pull requests are welcome.
 
-## Entwicklungsumgebung
+## Development environment
 
-Voraussetzungen: Node.js ≥ 22. Optional Docker (für den lokalen SFTP-Testserver).
+Requirements: Node.js ≥ 22. Docker is optional (for the local SFTP test server).
 
 ```bash
 npm install
-npm run dev            # Electron mit Hot-Reload
-npm run verify         # Lint (Biome) + Typecheck + Tests – vor jedem PR
+npm run dev            # Electron with hot reload
+npm run verify         # lint (Biome) + typecheck + tests – before every PR
 ```
 
-| Befehl | Zweck |
+| Command | Purpose |
 | --- | --- |
-| `npm run check` | Lint **und** Formatprüfung (Biome) |
-| `npm run format` | Code automatisch formatieren |
-| `npm run typecheck` | TypeScript-Prüfung (Main/Preload und Renderer) |
-| `npm run test:unit` | Unit-Tests |
-| `npm test` | Alle Tests; Integrationstests laufen nur mit `SSHORE_TEST_SSH` (siehe README) |
-| `npm run build:demo` | Build, der im Browser gegen die Demo-API läuft (Design-Arbeit) |
+| `npm run check` | Lint **and** format check (Biome) |
+| `npm run format` | Format the code automatically |
+| `npm run typecheck` | TypeScript check (main/preload and renderer) |
+| `npm run test:unit` | Unit tests |
+| `npm test` | All tests; integration tests only run with `SSHORE_TEST_SSH` (see README) |
+| `npm run build:demo` | Build that runs in the browser against the demo API (design work) |
 
 ## Tests
 
-- Neue Logik gehört nach Möglichkeit in **reine Funktionen** (`src/main/paths.ts`, `src/main/diff.ts`, `src/shared/*`, `src/renderer/src/utils.ts`) mit Tests in `tests/unit/`.
-- Bei Änderungen an Übertragungen, Löschen, Sync oder Editor bitte **Datenverlust-Fälle** testen (Abbruch, Fehler mitten in der Übertragung, vorhandene Zieldatei).
-- Integrationstests gegen einen echten Server: siehe README („Test-SFTP-Server“). In der CI läuft dafür ein lokaler OpenSSH-Server.
+- Where possible, new logic belongs in **pure functions** (`src/main/paths.ts`, `src/main/diff.ts`, `src/shared/*`, `src/renderer/src/utils.ts`) with tests in `tests/unit/`.
+- When changing transfers, deletion, sync or the editor, please test **data loss cases** (cancellation, errors mid-transfer, existing target file).
+- Integration tests against a real server: see README ("Test SFTP server"). CI runs a local OpenSSH server for this.
 
-## Pull Requests
+## Pull requests
 
-1. Fork/Branch von `main`, kleine thematisch abgegrenzte Änderungen.
-2. `npm run verify` muss durchlaufen.
-3. Nutzerrelevantes im `CHANGELOG.md` unter „Unveröffentlicht“ vermerken.
-4. Sicherheitsrelevante Änderungen (IPC, Dateinamen, Zugangsdaten) bitte besonders begründen; Lücken **nicht** öffentlich melden, sondern nach `SECURITY.md`.
+1. Fork/branch from `main`, keep changes small and focused.
+2. `npm run verify` must pass.
+3. Note anything relevant to users in `CHANGELOG.md` under "Unreleased".
+4. Please justify security-relevant changes (IPC, file names, credentials) in particular; do **not** report vulnerabilities publicly, follow `SECURITY.md`.
 
-Einen Überblick über den Aufbau gibt [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+For an overview of the layout see [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
-## Stil
+## Style
 
-Formatierung und Lint übernimmt Biome (`biome.json`). Kommentare und UI-Texte sind deutsch, Bezeichner englisch. Auch die Barrierefreiheits-Regeln (`a11y`) sind Fehler; eine Ausnahme per `biome-ignore` braucht eine kurze Begründung im Kommentar.
+Biome handles formatting and linting (`biome.json`). Code, comments and documentation are written in English. Accessibility rules (`a11y`) are errors too; an exception via `biome-ignore` needs a short reason in the comment.
+
+UI texts are never hard-coded: add them to `src/shared/i18n.ts` in English and German and use them via `msg()`. The compiler reports entries missing in German.
