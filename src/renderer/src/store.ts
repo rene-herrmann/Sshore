@@ -11,6 +11,7 @@ import {
   type TransferItem
 } from '@shared/types'
 import { errMsg } from './utils'
+import { msg, resolveLanguage, setLanguage } from '@shared/i18n'
 
 export type Tab =
   | { id: string; kind: 'files'; title: string }
@@ -25,7 +26,7 @@ export interface SessionUI {
   activeTab: string
   localPath: string
   remotePath: string
-  /** wird erhöht, um Panes neu laden zu lassen */
+  /** incremented to make panes reload */
   refresh: number
 }
 
@@ -68,14 +69,14 @@ interface State {
   transfers: Record<string, TransferItem>
   transferOrder: string[]
   toasts: Toast[]
-  /** Wartende Dialoge; der erste wird angezeigt. */
+  /** Waiting dialogs; the first one is shown. */
   askQueue: AskDialog[]
   modal: Modal | null
   mainPrompts: MainPrompt[]
 
   init(): Promise<void>
   connect(input: SiteInput): Promise<SessionInfo>
-  /** Fragt bei ungespeicherten Editor-Tabs nach und trennt dann die Verbindung. */
+  /** Asks about unsaved editor tabs and then disconnects. */
   requestCloseSession(id: string): Promise<void>
   closeSession(id: string): Promise<void>
   reconnect(id: string): Promise<void>
@@ -99,7 +100,7 @@ interface State {
 let toastSeq = 1
 let tabSeq = 1
 let initialized = false
-/** Zeitpunkt des letzten Abschlusses je Verbindung: der Abschluss-Toast zählt nur, was seitdem fertig wurde. */
+/** Time of the last completion per connection: the completion toast only counts what finished since then. */
 const idleAt = new Map<string, number>()
 export const newTabId = (): string => `t${tabSeq++}`
 
@@ -121,12 +122,13 @@ export const useStore = create<State>((set, get) => ({
   mainPrompts: [],
 
   async init() {
-    // Nur einmal: bei erneutem Aufruf (StrictMode, Hot-Reload) würden Listener und Toasts doppelt auftreten
+    // Only once: a second call (StrictMode, hot reload) would duplicate listeners and toasts
     if (initialized) return
     initialized = true
     const startedAt = Date.now()
     const api = window.api
     const [profiles, settings, transfers] = await Promise.all([api.profiles.list(), api.settings.get(), api.transfer.list()])
+    setLanguage(resolveLanguage(settings.language, navigator.language))
     set({
       profiles,
       settings,
@@ -171,22 +173,21 @@ export const useStore = create<State>((set, get) => ({
         }
         idleAt.set(sid, Date.now())
       }
-      if (failed) get().toast('error', `${failed} Übertragung(en) fehlgeschlagen`)
-      else if (done) get().toast('success', `${done} Datei(en) übertragen`)
+      if (failed) get().toast('error', msg().transfersFailed(failed))
+      else if (done) get().toast('success', msg().filesTransferred(done))
     })
     api.on('toast', (t: { kind: Toast['kind']; text: string }) => get().toast(t.kind, t.text))
     api.on('edit:uploaded', (r: { name: string; ok: boolean; error?: string; conflict?: boolean }) => {
-      if (!r.ok) get().toast('error', `Upload von ${r.name} fehlgeschlagen: ${r.error}`)
-      else if (r.conflict)
-        get().toast('warning', `${r.name} hochgeladen – die Remote-Datei wurde zwischenzeitlich geändert und überschrieben`)
-      else get().toast('success', `${r.name} automatisch hochgeladen`)
+      if (!r.ok) get().toast('error', msg().uploadFailed(r.name, r.error ?? ''))
+      else if (r.conflict) get().toast('warning', msg().uploadedOverwrote(r.name))
+      else get().toast('success', msg().uploadedAuto(r.name))
       for (const sid of get().sessionOrder) get().bump(sid)
     })
     api.on('prompt:hostkey', (p: HostKeyPrompt) => set((st) => ({ mainPrompts: [...st.mainPrompts, { type: 'hostkey', ...p }] })))
     api.on('prompt:cancel', (requestId: string) => set((st) => ({ mainPrompts: st.mainPrompts.filter((p) => p.requestId !== requestId) })))
     api.on('prompt:password', (p: PasswordPrompt) => set((st) => ({ mainPrompts: [...st.mainPrompts, { type: 'password', ...p }] })))
 
-    // Anzahl ungespeicherter Editoren an den Main-Prozess melden (Rückfrage beim Beenden)
+    // Report the number of unsaved editors to the main process (confirmation when quitting)
     let reported = 0
     useStore.subscribe((st, prev) => {
       if (st.sessions === prev.sessions) return
@@ -200,7 +201,7 @@ export const useStore = create<State>((set, get) => ({
 
   async connect(input) {
     const info = await window.api.session.connect(input)
-    const filesTab: Tab = { id: newTabId(), kind: 'files', title: 'Dateien' }
+    const filesTab: Tab = { id: newTabId(), kind: 'files', title: msg().files }
     set((st) => ({
       sessions: {
         ...st.sessions,
@@ -225,19 +226,14 @@ export const useStore = create<State>((set, get) => ({
     if (!s) return
     const dirty = s.tabs.filter((t) => t.kind === 'editor' && t.dirty).length
     if (dirty > 0) {
-      const ok = await confirmDialog(
-        'Ungespeicherte Änderungen',
-        `${dirty === 1 ? 'Ein Editor-Tab hat' : `${dirty} Editor-Tabs haben`} ungespeicherte Änderungen. Verbindung trotzdem trennen?`,
-        'Trennen',
-        true
-      )
+      const ok = await confirmDialog(msg().unsavedChanges, msg().unsavedDisconnect(dirty), msg().disconnect, true)
       if (!ok) return
     }
     await get().closeSession(id)
   },
 
   async closeSession(id) {
-    // Der Tab verschwindet sofort; das Trennen wartet im Hintergrund auf das Aufräumen abgebrochener Übertragungen
+    // The tab disappears immediately; disconnecting waits in the background for cancelled transfers to be cleaned up
     set((st) => {
       const { [id]: _gone, ...rest } = st.sessions
       const order = st.sessionOrder.filter((x) => x !== id)
@@ -252,7 +248,7 @@ export const useStore = create<State>((set, get) => ({
     set((st) => ({ sessions: { ...st.sessions, [id]: { ...s, status: 'reconnecting' } } }))
     try {
       const info = await window.api.session.reconnect(id)
-      // Der Tab kann inzwischen geschlossen worden sein – dann nichts wieder anlegen
+      // The tab may have been closed in the meantime – then do not recreate anything
       if (!get().sessions[id]) return
       set((st) => {
         const cur = st.sessions[id]
@@ -261,7 +257,7 @@ export const useStore = create<State>((set, get) => ({
           sessions: { ...st.sessions, [id]: { ...cur, info, status: 'connected', lostReason: undefined, refresh: cur.refresh + 1 } }
         }
       })
-      get().toast('success', `Wieder verbunden mit ${info.name}`)
+      get().toast('success', msg().reconnected(info.name))
     } catch (e) {
       if (!get().sessions[id]) return
       set((st) => {
@@ -269,7 +265,7 @@ export const useStore = create<State>((set, get) => ({
         if (!cur) return st
         return { sessions: { ...st.sessions, [id]: { ...cur, status: 'lost', lostReason: errMsg(e) } } }
       })
-      get().toast('error', `Verbindung fehlgeschlagen: ${errMsg(e)}`)
+      get().toast('error', msg().connectFailed(errMsg(e)))
     }
   },
 
@@ -279,7 +275,7 @@ export const useStore = create<State>((set, get) => ({
     set((st) => {
       const s = st.sessions[sid]
       if (!s) return st
-      // gleiche Datei nicht doppelt öffnen
+      // do not open the same file twice
       if (tab.kind === 'editor') {
         const ex = s.tabs.find((t) => t.kind === 'editor' && t.target === tab.target && t.path === tab.path)
         if (ex) return { sessions: { ...st.sessions, [sid]: { ...s, activeTab: ex.id } } }
@@ -354,6 +350,7 @@ export const useStore = create<State>((set, get) => ({
 
   async updateSettings(patch) {
     const settings = await window.api.settings.set(patch)
+    setLanguage(resolveLanguage(settings.language, navigator.language))
     set({ settings })
   },
 
@@ -365,12 +362,12 @@ export const useStore = create<State>((set, get) => ({
   }
 }))
 
-// ---------- Dialog-Helfer (Promise-basiert) ----------
+// ---------- Dialog helpers (promise-based) ----------
 function pushAsk(d: AskDialog): void {
   useStore.setState((st) => ({ askQueue: [...st.askQueue, d] }))
 }
 
-/** Schließt den aktuell angezeigten Dialog; ein wartender folgt. */
+/** Closes the dialog currently shown; a waiting one follows. */
 export function closeAsk(): void {
   useStore.setState((st) => ({ askQueue: st.askQueue.slice(1) }))
 }
@@ -388,7 +385,7 @@ export async function confirmDialog(title: string, message: string, confirmText 
     title,
     message,
     choices: [
-      { label: 'Abbrechen', value: 'cancel', variant: 'ghost' },
+      { label: msg().cancel, value: 'cancel', variant: 'ghost' },
       { label: confirmText, value: 'ok', variant: danger ? 'danger' : 'primary' }
     ]
   })

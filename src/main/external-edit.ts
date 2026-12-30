@@ -9,6 +9,8 @@ import { confirmRiskyOpen } from './open-guard'
 import { isSafeName } from './paths'
 import { emit } from './prompts'
 import { sessions } from './sessions'
+import { msg } from '@shared/i18n'
+import { localizeError } from '@shared/errors'
 
 interface Edit {
   info: ExternalEditInfo
@@ -16,16 +18,16 @@ interface Edit {
   lastMtime: number
   uploading: boolean
   again: boolean
-  /** Es gibt lokale Änderungen, die noch nicht erfolgreich hochgeladen wurden. */
+  /** There are local changes that have not been uploaded successfully yet. */
   unsynced: boolean
   remoteMtimeAtOpen: number
-  /** Prüfsumme des Stands, der zuletzt auf dem Server liegt (oder dort geöffnet wurde). */
+  /** Checksum of the state last stored on the server (or opened there). */
   syncedHash: string
 }
 
 const CONFLICT_MS = 2000
 
-/** Prüfsumme des Inhalts: erkennt, ob eine Datei nur „angefasst“ oder wirklich geändert wurde. */
+/** Content checksum: detects whether a file was merely "touched" or really changed. */
 async function hashFile(path: string): Promise<string> {
   const h = createHash('sha1')
   await pipeline(createReadStream(path), h)
@@ -38,8 +40,8 @@ class ExternalEditor {
   private hooked = new Set<string>()
 
   /**
-   * true, wenn eine Bearbeitung Änderungen hat, die noch nicht auf dem Server sind. Dazu zählt auch eine Änderung, die die
-   * Abfrage (alle 700 ms) noch nicht bemerkt hat: Die lokale Änderungszeit weicht dann vom letzten bekannten Stand ab.
+   * true if an edit has changes that are not on the server yet. This includes a change that the
+   * poll (every 700 ms) has not noticed yet: the local modification time then differs from the last known state.
    */
   hasUnsynced(): boolean {
     for (const e of this.edits.values()) if (this.isUnsynced(e)) return true
@@ -49,7 +51,7 @@ class ExternalEditor {
   private isUnsynced(e: Edit): boolean {
     if (e.unsynced || e.uploading) return true
     try {
-      // Nur bei abweichender Änderungszeit (eine noch unbemerkte Speicherung) den Inhalt prüfen; „angefasst“ ohne Änderung zählt nicht
+      // Only check the content if the modification time differs (a save not noticed yet); "touched" without change does not count
       return statSync(e.info.localPath).mtimeMs !== e.lastMtime && hashFileSync(e.info.localPath) !== e.syncedHash
     } catch {
       return false
@@ -63,11 +65,11 @@ class ExternalEditor {
   async open(sessionId: string, remotePath: string): Promise<ExternalEditInfo> {
     const session = sessions.get(sessionId)
     const name = posix.basename(remotePath)
-    if (!isSafeName(name)) throw new Error('Ungültiger Dateiname')
-    if (!(await confirmRiskyOpen(name))) throw new Error('Abgebrochen')
+    if (!isSafeName(name)) throw new Error(msg().invalidFileName)
+    if (!(await confirmRiskyOpen(name))) throw new Error(msg().cancelled)
     const id = randomUUID()
     const dir = join(app.getPath('temp'), 'sshore-edit', id)
-    // 0700: Serverdateien sollen für andere Benutzer des Rechners nicht lesbar sein
+    // 0700: server files must not be readable by other users of the machine
     await fs.mkdir(dir, { recursive: true, mode: 0o700 })
     const localPath = join(dir, name)
     let rst: Awaited<ReturnType<typeof session.remote.stat>>
@@ -106,7 +108,7 @@ class ExternalEditor {
     const err = await shell.openPath(localPath)
     if (err) {
       await this.stop(id)
-      throw new Error(`Konnte Datei nicht öffnen: ${err}`)
+      throw new Error(msg().openFailed(err))
     }
     emit('edit:changed')
     return edit.info
@@ -120,29 +122,29 @@ class ExternalEditor {
     edit.uploading = true
     edit.unsynced = true
     try {
-      // kurz warten, bis der Editor fertig geschrieben hat
+      // wait briefly until the editor has finished writing
       await new Promise((r) => setTimeout(r, 400))
       const st = await fs.stat(edit.info.localPath)
       edit.lastMtime = st.mtimeMs || mtime
       const hash = await hashFile(edit.info.localPath)
       if (hash === edit.syncedHash) {
-        edit.unsynced = false // nur die Änderungszeit hat sich geändert: nichts hochzuladen
+        edit.unsynced = false // only the modification time changed: nothing to upload
         return
       }
       const session = sessions.get(edit.info.sessionId)
       const cur = await session.remote.stat(edit.info.remotePath)
       const conflict = !!cur && cur.mtime - edit.remoteMtimeAtOpen > CONFLICT_MS
       if (conflict && !(await this.confirmOverwrite(edit.info.name))) {
-        // Lokale Änderung bleibt erhalten; beim nächsten Speichern wird erneut gefragt.
+        // The local change is kept; on the next save the user is asked again.
         emit('edit:uploaded', {
           id: edit.info.id,
           name: edit.info.name,
           ok: false,
-          error: 'Upload übersprungen: Remote-Datei wurde zwischenzeitlich geändert'
+          error: msg().uploadSkippedChanged
         })
         return
       }
-      // Atomar: bricht die Verbindung mitten im Upload ab, bleibt die Datei auf dem Server unverändert.
+      // Atomic: if the connection drops mid-upload, the file on the server stays unchanged.
       await atomicWrite(session.remote.atomic, edit.info.remotePath, randomUUID(), async (dest) => {
         const ws = session.remote.sftp.createWriteStream(dest)
         await pipeline(createReadStream(edit.info.localPath), ws)
@@ -154,7 +156,7 @@ class ExternalEditor {
       edit.unsynced = false
       emit('edit:uploaded', { id: edit.info.id, name: edit.info.name, ok: true, conflict })
     } catch (e) {
-      emit('edit:uploaded', { id: edit.info.id, name: edit.info.name, ok: false, error: (e as Error).message })
+      emit('edit:uploaded', { id: edit.info.id, name: edit.info.name, ok: false, error: localizeError((e as Error).message) })
     } finally {
       edit.uploading = false
       if (edit.again) {
@@ -168,18 +170,18 @@ class ExternalEditor {
   private async confirmOverwrite(name: string): Promise<boolean> {
     const { response } = await dialog.showMessageBox({
       type: 'warning',
-      buttons: ['Nicht hochladen', 'Remote-Datei überschreiben'],
+      buttons: [msg().dontUpload, msg().overwriteRemote],
       defaultId: 0,
       cancelId: 0,
-      message: `„${name}“ wurde auf dem Server geändert, seit du sie geöffnet hast.`,
-      detail: 'Wenn du jetzt hochlädst, gehen die Änderungen auf dem Server verloren.'
+      message: msg().changedOnServer(name),
+      detail: msg().changedOnServerDetail
     })
     return response === 1
   }
 
   /**
-   * Beendet das Beobachten und räumt die temporäre Datei auf.
-   * Mit `keepUnsynced` bleibt die Datei erhalten, falls noch nicht hochgeladene Änderungen existieren (z. B. Verbindungsabbruch).
+   * Stops watching and cleans up the temporary file.
+   * With `keepUnsynced` the file is kept if there are changes not uploaded yet (e.g. connection loss).
    */
   async stop(id: string, opts: { keepUnsynced?: boolean } = {}): Promise<void> {
     const e = this.edits.get(id)
@@ -189,7 +191,7 @@ class ExternalEditor {
     if (opts.keepUnsynced && this.isUnsynced(e)) {
       emit('toast', {
         kind: 'warning',
-        text: `Nicht hochgeladene Änderungen an „${e.info.name}“ wurden gesichert: ${e.info.localPath}`
+        text: msg().unsyncedKept(e.info.name, e.info.localPath)
       })
     } else {
       await fs.rm(e.dir, { recursive: true, force: true }).catch(() => undefined)

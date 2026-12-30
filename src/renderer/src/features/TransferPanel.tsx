@@ -3,8 +3,9 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import type { TransferItem } from '@shared/types'
 import { useStore } from '../store'
 import { formatEta, formatSize, formatSpeed } from '../utils'
+import { msg } from '@shared/i18n'
 
-/** Mehr Zeilen auf einmal zu rendern würde bei sehr großen Warteschlangen die Oberfläche blockieren. */
+/** Rendering more rows at once would block the UI with very large queues. */
 const MAX_ROWS = 200
 
 function Row({ t }: { t: TransferItem }): React.JSX.Element {
@@ -33,7 +34,7 @@ function Row({ t }: { t: TransferItem }): React.JSX.Element {
             </span>
           </>
         )}
-        {t.status === 'queued' && <span className="muted">Wartet …</span>}
+        {t.status === 'queued' && <span className="muted">{msg().waiting}</span>}
         {t.status === 'done' && (
           <span className="ok">
             <CheckCircle2 size={13} /> {formatSize(t.size)}
@@ -44,16 +45,16 @@ function Row({ t }: { t: TransferItem }): React.JSX.Element {
             <XCircle size={13} /> {t.error}
           </span>
         )}
-        {t.status === 'cancelled' && <span className="muted">Abgebrochen</span>}
+        {t.status === 'cancelled' && <span className="muted">{msg().cancelled}</span>}
       </div>
       <div className="tr-actions">
         {(t.status === 'active' || t.status === 'queued') && (
-          <button type="button" className="icon-btn tiny" title="Abbrechen" onClick={() => void window.api.transfer.cancel(t.id)}>
+          <button type="button" className="icon-btn tiny" title={msg().cancel} onClick={() => void window.api.transfer.cancel(t.id)}>
             <X size={13} />
           </button>
         )}
         {(t.status === 'error' || t.status === 'cancelled') && (
-          <button type="button" className="icon-btn tiny" title="Wiederholen" onClick={() => void window.api.transfer.retry(t.id)}>
+          <button type="button" className="icon-btn tiny" title={msg().repeat} onClick={() => void window.api.transfer.retry(t.id)}>
             <RotateCw size={13} />
           </button>
         )}
@@ -78,7 +79,7 @@ export function TransferPanel({ sessionId }: { sessionId: string }): React.JSX.E
   const speed = active.reduce((n, t) => n + t.speed, 0)
   const pct = total > 0 ? (moved / total) * 100 : pending.length ? 0 : 100
 
-  // beim Start neuer Übertragungen aufklappen
+  // expand when new transfers start
   const wasBusy = useRef(false)
   useEffect(() => {
     const busy = pending.length > 0
@@ -91,7 +92,7 @@ export function TransferPanel({ sessionId }: { sessionId: string }): React.JSX.E
   const finished = items.length - pending.length
   return (
     <div className={`transfers ${open ? 'open' : ''}`}>
-      {/* biome-ignore lint/a11y/useSemanticElements: die Kopfzeile enthält selbst Buttons, ein <button> wäre verschachtelt */}
+      {/* biome-ignore lint/a11y/useSemanticElements: the header contains buttons itself, a <button> would be nested */}
       <div
         className="tr-head"
         role="button"
@@ -106,14 +107,15 @@ export function TransferPanel({ sessionId }: { sessionId: string }): React.JSX.E
           }
         }}
       >
-        <span className="tr-title">Übertragungen</span>
+        <span className="tr-title">{msg().transfers}</span>
         {active.length + queued > 0 && (
           <span className="chip accent">
-            {active.length + queued} aktiv{speed > 0 ? ` · ${formatSpeed(speed)}` : ''}
+            {msg().activeCount(active.length + queued)}
+            {speed > 0 ? ` · ${formatSpeed(speed)}` : ''}
           </span>
         )}
-        {done > 0 && <span className="chip ok">{done} fertig</span>}
-        {failed > 0 && <span className="chip err">{failed} Fehler</span>}
+        {done > 0 && <span className="chip ok">{msg().doneCount(done)}</span>}
+        {failed > 0 && <span className="chip err">{msg().failedCount(failed)}</span>}
         {pending.length > 0 && (
           <div className="progress slim head-progress">
             <div className="bar" style={{ width: `${pct}%` }} />
@@ -129,7 +131,7 @@ export function TransferPanel({ sessionId }: { sessionId: string }): React.JSX.E
               void window.api.transfer.cancelAll(sessionId)
             }}
           >
-            Alle abbrechen
+            {msg().cancelAll}
           </button>
         )}
         {finished > 0 && (
@@ -141,7 +143,7 @@ export function TransferPanel({ sessionId }: { sessionId: string }): React.JSX.E
               void window.api.transfer.clearFinished(sessionId)
             }}
           >
-            <Trash2 size={13} /> Erledigte entfernen
+            <Trash2 size={13} /> {msg().clearFinished}
           </button>
         )}
         {open ? <ChevronDown size={16} /> : <ChevronUp size={16} />}
@@ -154,7 +156,7 @@ export function TransferPanel({ sessionId }: { sessionId: string }): React.JSX.E
             .map((t) => (
               <Row key={t.id} t={t} />
             ))}
-          {items.length > MAX_ROWS && <div className="tr-more muted">… und {items.length - MAX_ROWS} ältere Einträge</div>}
+          {items.length > MAX_ROWS && <div className="tr-more muted">{msg().olderEntries(items.length - MAX_ROWS)}</div>}
         </div>
       )}
     </div>

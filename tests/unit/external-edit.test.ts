@@ -18,7 +18,7 @@ vi.mock('../../src/main/sessions', () => ({
       onClose: [],
       remote: {
         stat: async () => ({ mtime: 1000 }),
-        sftp: { createReadStream: () => Readable.from(['Inhalt']) }
+        sftp: { createReadStream: () => Readable.from(['content']) }
       }
     })
   }
@@ -35,28 +35,28 @@ afterEach(async () => {
 })
 
 describe('ExternalEditor.hasUnsynced', () => {
-  it('meldet eine gespeicherte, noch nicht bemerkte Änderung, nicht aber ein bloßes Anfassen', async () => {
+  it('reports a saved, not yet noticed change, but not a mere touch', async () => {
     const info = await externalEditor.open('s', '/r/a.txt')
     expect(externalEditor.hasUnsynced()).toBe(false)
 
     const later = new Date(Date.now() + 60_000)
-    utimesSync(info.localPath, later, later) // nur die Änderungszeit ändert sich
+    utimesSync(info.localPath, later, later) // only the modification time changes
     expect(externalEditor.hasUnsynced()).toBe(false)
 
-    writeFileSync(info.localPath, 'Geändert')
+    writeFileSync(info.localPath, 'Changed')
     utimesSync(info.localPath, new Date(Date.now() + 120_000), new Date(Date.now() + 120_000))
     expect(externalEditor.hasUnsynced()).toBe(true)
   })
 
-  it('behält beim Beenden die Datei mit einer unbemerkten Änderung, räumt sonst auf', async () => {
+  it('keeps the file with an unnoticed change on stop, cleans up otherwise', async () => {
     const clean = await externalEditor.open('s', '/r/clean.txt')
     const dirty = await externalEditor.open('s', '/r/dirty.txt')
-    writeFileSync(dirty.localPath, 'Geändert')
+    writeFileSync(dirty.localPath, 'Changed')
     utimesSync(dirty.localPath, new Date(Date.now() + 60_000), new Date(Date.now() + 60_000))
 
     await externalEditor.stopAll()
 
     expect(existsSync(clean.localPath)).toBe(false)
-    expect(readFileSync(dirty.localPath, 'utf8')).toBe('Geändert')
+    expect(readFileSync(dirty.localPath, 'utf8')).toBe('Changed')
   })
 })

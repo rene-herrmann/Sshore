@@ -2,15 +2,15 @@ import { describe, expect, it } from 'vitest'
 import { expandTilde, isRiskyToOpen, isSafeName, isSafeRemoteName } from '../../src/main/paths'
 
 describe('isSafeName', () => {
-  it('akzeptiert gewöhnliche Namen', () => {
-    for (const n of ['a.txt', '.bashrc', 'Ordner mit Leerzeichen', 'ümlaut', '...']) expect(isSafeName(n, 'linux')).toBe(true)
+  it('accepts ordinary names', () => {
+    for (const n of ['a.txt', '.bashrc', 'folder with spaces', 'ümlaut', '...']) expect(isSafeName(n, 'linux')).toBe(true)
   })
 
-  it('lehnt Traversal und Pfadtrenner ab (Namen eines bösartigen Servers)', () => {
+  it('rejects traversal and path separators (names from a malicious server)', () => {
     for (const n of ['', '.', '..', '../x', '../../etc/passwd', 'a/b', '/abs', 'x\0y']) expect(isSafeName(n, 'linux')).toBe(false)
   })
 
-  it('behandelt Backslash und Doppelpunkt nur unter Windows als unsicher', () => {
+  it('treats backslash and colon as unsafe on Windows only', () => {
     expect(isSafeName('a\\b', 'linux')).toBe(true)
     expect(isSafeName('a\\b', 'win32')).toBe(false)
     expect(isSafeName('C:evil', 'win32')).toBe(false)
@@ -18,7 +18,7 @@ describe('isSafeName', () => {
 })
 
 describe('isRiskyToOpen', () => {
-  it('erkennt ausführbare Dateitypen unabhängig von der Schreibweise', () => {
+  it('recognizes executable file types regardless of letter case', () => {
     for (const n of [
       'setup.EXE',
       'run.command',
@@ -51,43 +51,43 @@ describe('isRiskyToOpen', () => {
     ])
       expect(isRiskyToOpen(n)).toBe(true)
   })
-  it('lässt Dokumente zu', () => {
+  it('allows documents', () => {
     for (const n of ['notes.txt', 'photo.png', 'Makefile', 'archive.tar.gz']) expect(isRiskyToOpen(n)).toBe(false)
   })
 })
 
 describe('expandTilde', () => {
-  it('ersetzt nur ein führendes ~', () => {
+  it('replaces only a leading ~', () => {
     expect(expandTilde('~', '/home/u')).toBe('/home/u')
     expect(expandTilde('~/www', '/home/u')).toBe('/home/u/www')
     expect(expandTilde('/srv/~x', '/home/u')).toBe('/srv/~x')
     expect(expandTilde('~user', '/home/u')).toBe('~user')
   })
-  it('vermeidet doppelte Trenner', () => {
+  it('avoids duplicate separators', () => {
     expect(expandTilde('~/x', '/', '/')).toBe('/x')
     expect(expandTilde('~\\x', 'C:\\Users\\u', '\\')).toBe('C:\\Users\\u\\x')
   })
 })
 
 describe('isSafeRemoteName', () => {
-  it('lässt Namen zu, die auf dem Server gültig sind, auch wenn sie unter Windows nicht schreibbar wären', () => {
+  it('allows names that are valid on the server even if they could not be written on Windows', () => {
     expect(isSafeRemoteName('app-12:00.log')).toBe(true)
     expect(isSafeRemoteName('a\\b')).toBe(true)
     expect(isSafeName('app-12:00.log', 'win32')).toBe(false)
   })
-  it('lehnt Pfadbestandteile ab', () => {
+  it('rejects path components', () => {
     for (const n of ['', '.', '..', 'a/b', 'a\0b']) expect(isSafeRemoteName(n)).toBe(false)
   })
 })
 
-describe('Windows-Eigenheiten', () => {
-  it('lehnt abschließende Punkte/Leerzeichen und Gerätenamen unter Windows ab', () => {
+describe('Windows peculiarities', () => {
+  it('rejects trailing dots/spaces and device names on Windows', () => {
     for (const n of ['x.exe.', 'x.exe ', '...', 'CON', 'nul.txt', 'Com1', 'LPT9.log']) expect(isSafeName(n, 'win32')).toBe(false)
     for (const n of ['console.log', 'x.exe', 'com10', 'a.b']) expect(isSafeName(n, 'win32')).toBe(true)
     for (const n of ['x.exe.', 'CON', '...']) expect(isSafeName(n, 'linux')).toBe(true)
   })
-  it('erkennt ausführbare Dateien auch mit abschließenden Punkten und Leerzeichen', () => {
-    for (const n of ['rechnung.exe.', 'rechnung.exe ', 'a.sh. .']) expect(isRiskyToOpen(n)).toBe(true)
-    expect(isRiskyToOpen('notizen.txt.')).toBe(false)
+  it('recognizes executable files even with trailing dots and spaces', () => {
+    for (const n of ['invoice.exe.', 'invoice.exe ', 'a.sh. .']) expect(isRiskyToOpen(n)).toBe(true)
+    expect(isRiskyToOpen('notes.txt.')).toBe(false)
   })
 })

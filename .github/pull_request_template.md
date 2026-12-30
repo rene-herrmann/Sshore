@@ -1,9 +1,9 @@
-## Was ändert sich?
+## What changes?
 
-<!-- Kurze Beschreibung und Motivation. Verweis auf ein Issue, falls vorhanden: Closes #… -->
+<!-- Short description and motivation. Reference an issue if there is one: Closes #… -->
 
-## Prüfliste
+## Checklist
 
-- [ ] `npm run verify` läuft durch (Lint, Typecheck, Tests)
-- [ ] Neues Verhalten ist durch Tests abgedeckt (bei Dateioperationen/Transfers: Datenverlust-Fälle bedenken)
-- [ ] README/CHANGELOG aktualisiert, falls für Nutzer relevant
+- [ ] `npm run verify` passes (lint, typecheck, tests)
+- [ ] New behaviour is covered by tests (for file operations/transfers: consider data loss cases)
+- [ ] README/CHANGELOG updated if relevant for users

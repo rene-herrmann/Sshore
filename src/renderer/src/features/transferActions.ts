@@ -1,5 +1,6 @@
 import { chooseDialog, useStore } from '../store'
 import { errMsg, nameKey } from '../utils'
+import { msg } from '@shared/i18n'
 
 export interface Transferable {
   name: string
@@ -7,8 +8,8 @@ export interface Transferable {
 }
 
 /**
- * Startet einen Upload (fromSide = 'local') oder Download (fromSide = 'remote').
- * Prüft vorher auf Namenskonflikte im Zielordner.
+ * Starts an upload (fromSide = 'local') or download (fromSide = 'remote').
+ * Checks for name conflicts in the target folder first.
  */
 export async function startTransfer(
   sessionId: string,
@@ -21,7 +22,7 @@ export async function startTransfer(
   const destTarget = fromSide === 'local' ? sessionId : 'local'
   let list = entries
   try {
-    // macOS und Windows unterscheiden lokal nicht zwischen Groß- und Kleinschreibung
+    // macOS and Windows are not case-sensitive locally
     const key = nameKey(destTarget === 'local' && window.api.platform !== 'linux')
     const existing = new Set((await window.api.fs.list(destTarget, destDir)).entries.map((e) => key(e.name)))
     const conflicts = entries.filter((e) => existing.has(key(e.name)))
@@ -29,22 +30,22 @@ export async function startTransfer(
       const names =
         conflicts
           .slice(0, 4)
-          .map((c) => `„${c.name}“`)
-          .join(', ') + (conflicts.length > 4 ? ` und ${conflicts.length - 4} weitere` : '')
+          .map((c) => `“${c.name}”`)
+          .join(', ') + (conflicts.length > 4 ? msg().andMore(conflicts.length - 4) : '')
       const choice = await chooseDialog({
-        title: 'Einträge existieren bereits',
-        message: `${names} ${conflicts.length === 1 ? 'existiert' : 'existieren'} im Zielordner. Ordner werden zusammengeführt, Dateien ersetzt.`,
+        title: msg().alreadyExistTitle,
+        message: msg().alreadyExist(names, conflicts.length),
         choices: [
-          { label: 'Abbrechen', value: 'cancel', variant: 'ghost' },
-          { label: 'Überspringen', value: 'skip' },
-          { label: 'Überschreiben', value: 'overwrite', variant: 'primary' }
+          { label: msg().cancel, value: 'cancel', variant: 'ghost' },
+          { label: msg().skip, value: 'skip' },
+          { label: msg().overwrite, value: 'overwrite', variant: 'primary' }
         ]
       })
       if (!choice || choice === 'cancel') return
       if (choice === 'skip') list = entries.filter((e) => !existing.has(key(e.name)))
     }
   } catch {
-    /* Zielordner nicht lesbar – Fehler zeigt sich beim Übertragen */
+    /* target folder not readable – the error shows up during the transfer */
   }
   if (!list.length) return
   try {
@@ -54,7 +55,7 @@ export async function startTransfer(
       list.map((e) => e.path),
       destDir
     )
-    toast('info', `${list.length} ${list.length === 1 ? 'Eintrag' : 'Einträge'} werden zur Übertragung vorbereitet`)
+    toast('info', msg().preparingTransfer(list.length))
   } catch (e) {
     toast('error', errMsg(e))
   }

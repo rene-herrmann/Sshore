@@ -1,6 +1,6 @@
 name: Release
 
-# Wird durch ein Versions-Tag ausgelöst:  git tag v0.2.0 && git push origin v0.2.0
+# Triggered by a version tag:  git tag v0.2.0 && git push origin v0.2.0
 on:
   push:
     tags: ['v*']
@@ -10,7 +10,7 @@ permissions:
 
 jobs:
   package:
-    name: Paket (${{ matrix.os }})
+    name: Package (${{ matrix.os }})
     strategy:
       fail-fast: true
       matrix:
@@ -25,19 +25,19 @@ jobs:
         with:
           node-version: 22
           cache: npm
-      - name: Tag und Version in package.json vergleichen
+      - name: Compare tag with version in package.json
         shell: bash
         run: |
           version="v$(node -p "require('./package.json').version")"
           if [ "$version" != "$GITHUB_REF_NAME" ]; then
-            echo "::error::Tag $GITHUB_REF_NAME passt nicht zur Version in package.json ($version). Version erhöhen und das Tag neu setzen."
+            echo "::error::Tag $GITHUB_REF_NAME does not match the version in package.json ($version). Bump the version and set the tag again."
             exit 1
           fi
       - run: npm ci
       - run: npm run check && npm run typecheck && npm run test:unit
       - run: npm run ${{ matrix.script }}
         env:
-          # Ohne Signierung/Notarisierung: Zertifikate bei Bedarf als Secrets ergänzen (siehe README)
+          # No signing/notarization: add certificates as secrets if needed (see README)
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
       - uses: actions/upload-artifact@v7
         with:
@@ -50,7 +50,7 @@ jobs:
             release/*.deb
 
   release:
-    name: GitHub-Release
+    name: GitHub release
     needs: package
     runs-on: ubuntu-latest
     permissions:

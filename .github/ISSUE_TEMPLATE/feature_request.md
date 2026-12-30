@@ -1,11 +1,11 @@
 ---
-name: Funktion vorschlagen
-about: Idee für eine neue Funktion oder Verbesserung
+name: Suggest a feature
+about: Idea for a new feature or improvement
 labels: enhancement
 ---
 
-**Welches Problem möchtest du lösen?**
+**Which problem do you want to solve?**
 
-**Wie stellst du dir die Lösung vor?**
+**What solution do you have in mind?**
 
-**Alternativen, die du bedacht hast**
+**Alternatives you have considered**

@@ -3,8 +3,8 @@ import { randomUUID } from 'node:crypto'
 import type { SshoreEvents } from '@shared/events'
 
 /**
- * Fragt den Renderer (Dialog) und wartet auf die Antwort.
- * Wird für Host-Key-Bestätigung und Passwort-/Passphrase-Eingaben verwendet.
+ * Asks the renderer (dialog) and waits for the answer.
+ * Used for host key confirmation and password/passphrase input.
  */
 const pending = new Map<string, (answer: unknown) => void>()
 
@@ -21,7 +21,7 @@ export function ask<T>(
       signal?.removeEventListener('abort', onAbort)
       resolve(a as T | undefined)
     }
-    // Wird die Anfrage hinfällig (Verbindung gescheitert), verschwindet auch der Dialog
+    // If the request becomes moot (connection failed), the dialog disappears too
     const onAbort = (): void => {
       if (!pending.delete(requestId)) return
       emit('prompt:cancel', requestId)
@@ -41,7 +41,7 @@ export function answer(requestId: string, value: unknown): void {
   }
 }
 
-/** Beantwortet alle offenen Fragen mit "abgebrochen" (z. B. wenn das Fenster neu lädt oder geschlossen wird). */
+/** Answers all open prompts with "cancelled" (e.g. when the window reloads or is closed). */
 export function cancelAllPrompts(): void {
   for (const [id, cb] of [...pending]) {
     pending.delete(id)
@@ -49,7 +49,7 @@ export function cancelAllPrompts(): void {
   }
 }
 
-/** Sendet ein Ereignis an alle Fenster. */
+/** Sends an event to all windows. */
 export function emit<K extends keyof SshoreEvents>(channel: K, ...args: SshoreEvents[K]): void {
   for (const win of BrowserWindow.getAllWindows()) {
     if (!win.isDestroyed()) win.webContents.send(channel, ...args)

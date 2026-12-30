@@ -1,9 +1,9 @@
-// Erzeugt resources/icon.png (1024x1024) ohne externe Abhängigkeiten.
+// Generates resources/icon.png (1024x1024) without external dependencies.
 import { deflateSync } from 'node:zlib'
 import { mkdirSync, writeFileSync } from 'node:fs'
 
 const N = 1024
-const SS = 3 // Supersampling pro Achse
+const SS = 3 // supersampling per axis
 const px = Buffer.alloc(N * N * 4)
 
 const lerp = (a, b, t) => a + (b - a) * t
@@ -11,7 +11,7 @@ const c1 = [92, 108, 255]
 const c2 = [160, 92, 255]
 
 function inRoundRect(x, y, r) {
-  const m = 64 // Rand
+  const m = 64 // margin
   const lo = m,
     hi = N - m
   if (x < lo || x > hi || y < lo || y > hi) return false
@@ -28,7 +28,7 @@ function inTri(x, y, a, b, c) {
     d3 = s(p, c, a)
   return !((d1 < 0 || d2 < 0 || d3 < 0) && (d1 > 0 || d2 > 0 || d3 > 0))
 }
-// Zwei Pfeile (Upload links, Download rechts)
+// Two arrows (upload left, download right)
 function glyph(x, y) {
   // Upload ↑
   if (inRect(x, y, 330, 400, 394, 740)) return true
@@ -63,7 +63,7 @@ for (let j = 0; j < N; j++) {
   }
 }
 
-// PNG kodieren
+// Encode PNG
 const crcTable = Array.from({ length: 256 }, (_, n) => {
   let c = n
   for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1
@@ -100,4 +100,4 @@ const png = Buffer.concat([
 ])
 mkdirSync('resources', { recursive: true })
 writeFileSync('resources/icon.png', png)
-console.log('resources/icon.png geschrieben', png.length, 'Bytes')
+console.log('resources/icon.png written', png.length, 'bytes')

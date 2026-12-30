@@ -4,12 +4,12 @@ import { sanitizeSettings } from '../../src/shared/settings'
 import { DEFAULT_SETTINGS } from '../../src/shared/types'
 
 describe('sanitizeSettings', () => {
-  it('liefert Defaults für ungültige Eingaben', () => {
+  it('returns defaults for invalid input', () => {
     expect(sanitizeSettings(null)).toEqual(DEFAULT_SETTINGS)
     expect(sanitizeSettings('x')).toEqual(DEFAULT_SETTINGS)
   })
-  it('begrenzt Zahlen und verwirft ungültige Werte', () => {
-    const s = sanitizeSettings({ concurrency: 99, editorFontSize: 3, theme: 'neon', accent: 'rot', showHidden: 'ja', unknown: 1 })
+  it('clamps numbers and drops invalid values', () => {
+    const s = sanitizeSettings({ concurrency: 99, editorFontSize: 3, theme: 'neon', accent: 'red', showHidden: 'yes', unknown: 1 })
     expect(s.concurrency).toBe(8)
     expect(s.editorFontSize).toBe(10)
     expect(s.theme).toBe(DEFAULT_SETTINGS.theme)
@@ -17,7 +17,7 @@ describe('sanitizeSettings', () => {
     expect(s.showHidden).toBe(DEFAULT_SETTINGS.showHidden)
     expect(s).not.toHaveProperty('unknown')
   })
-  it('behält gültige Werte', () => {
+  it('keeps valid values', () => {
     expect(sanitizeSettings({ theme: 'dark', accent: '#112233', concurrency: 5, confirmDelete: false })).toMatchObject({
       theme: 'dark',
       accent: '#112233',
@@ -25,37 +25,37 @@ describe('sanitizeSettings', () => {
       confirmDelete: false
     })
   })
-  it('fällt auf die übergebene Basis zurück', () => {
+  it('falls back to the given base', () => {
     expect(sanitizeSettings({ concurrency: 'x' }, { ...DEFAULT_SETTINGS, concurrency: 6 }).concurrency).toBe(6)
   })
 })
 
 describe('normalizeSite', () => {
   const ok = { name: '', host: ' example.com ', port: 22, username: 'u', authType: 'password' as const }
-  it('bereinigt Eingaben und vergibt einen Namen', () => {
+  it('cleans input and assigns a name', () => {
     expect(normalizeSite(ok)).toMatchObject({ host: 'example.com', username: 'u', port: 22, name: 'u@example.com' })
   })
-  it('verwirft unbekannte Felder', () => {
-    expect(normalizeSite({ ...ok, secret: 'geheim', evil: 1 })).not.toHaveProperty('secret')
+  it('drops unknown fields', () => {
+    expect(normalizeSite({ ...ok, secret: 'secret', evil: 1 })).not.toHaveProperty('secret')
     expect(normalizeSite({ ...ok, evil: 1 })).not.toHaveProperty('evil')
   })
-  it('lehnt ungültige Angaben ab', () => {
+  it('rejects invalid values', () => {
     expect(() => normalizeSite({ ...ok, host: ' ' })).toThrow('Host')
-    expect(() => normalizeSite({ ...ok, username: '' })).toThrow('Benutzername')
-    expect(() => normalizeSite({ ...ok, port: 0 })).toThrow('Port')
-    expect(() => normalizeSite({ ...ok, port: 70000 })).toThrow('Port')
-    expect(() => normalizeSite({ ...ok, port: 2.5 })).toThrow('Port')
-    expect(() => normalizeSite({ ...ok, authType: 'telepathie' })).toThrow('Authentifizierung')
-    expect(() => normalizeSite({ ...ok, authType: 'key' })).toThrow('Schlüssel')
+    expect(() => normalizeSite({ ...ok, username: '' })).toThrow('Username')
+    expect(() => normalizeSite({ ...ok, port: 0 })).toThrow('port')
+    expect(() => normalizeSite({ ...ok, port: 70000 })).toThrow('port')
+    expect(() => normalizeSite({ ...ok, port: 2.5 })).toThrow('port')
+    expect(() => normalizeSite({ ...ok, authType: 'telepathy' })).toThrow('authentication')
+    expect(() => normalizeSite({ ...ok, authType: 'key' })).toThrow('key')
   })
-  it('akzeptiert nur gültige Farben', () => {
+  it('accepts only valid colors', () => {
     expect(normalizeSite({ ...ok, color: '#aabbcc' }).color).toBe('#aabbcc')
     expect(normalizeSite({ ...ok, color: 'url(javascript:1)' }).color).toBeUndefined()
   })
 })
 
 describe('hostKey', () => {
-  it('ignoriert Groß-/Kleinschreibung und Leerraum', () => {
+  it('ignores letter case and whitespace', () => {
     expect(hostKey(' Example.COM ', 22)).toBe('example.com:22')
   })
 })

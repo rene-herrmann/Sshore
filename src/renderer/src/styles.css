@@ -118,7 +118,7 @@ button {
   background: transparent;
 }
 
-/* Hilfsklassen */
+/* Utility classes */
 .grow {
   flex: 1;
   min-width: 0;
@@ -580,7 +580,7 @@ button {
 }
 
 /* ============================================================================
-   Modal, Toasts, Kontextmenü
+   Modal, Toasts, Context menu
    ========================================================================== */
 .modal-backdrop {
   position: fixed;
@@ -676,7 +676,7 @@ button {
   max-width: 420px;
 }
 .toast {
-  /* ist ein <button>: Standardwerte zurücksetzen */
+  /* is a <button>: reset the defaults */
   width: 100%;
   font: inherit;
   color: inherit;
@@ -1083,7 +1083,7 @@ button {
 }
 
 /* ============================================================================
-   Datei-Pane
+   File pane
    ========================================================================== */
 .pane {
   display: flex;
@@ -1653,7 +1653,7 @@ button {
   white-space: nowrap;
 }
 
-/* Auswahlrechteck (Rubber-Band) */
+/* Selection rectangle (rubber band) */
 .marquee {
   position: absolute;
   z-index: 4;
@@ -1669,7 +1669,7 @@ button {
   text-align: center;
 }
 
-/* Zeilen sind per Skript fokussierbar (tabindex=-1); die Fokusanzeige übernimmt der Cursor der Liste */
+/* Rows are focusable by script (tabindex=-1); the list cursor serves as the focus indicator */
 .row-item:focus {
   outline: none;
 }

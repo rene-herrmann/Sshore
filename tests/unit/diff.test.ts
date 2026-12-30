@@ -7,39 +7,39 @@ const tree = (o: Record<string, TreeNode>): Map<string, TreeNode> => new Map(Obj
 const summary = (a: ReturnType<typeof diffTrees>): string[] => a.map((x) => `${x.type}:${x.rel}`).sort()
 
 describe('diffTrees', () => {
-  it('identische Bäume ergeben keine Aktionen', () => {
+  it('identical trees yield no actions', () => {
     const t = { 'a.txt': file(1), d: dir(), 'd/b.txt': file(2) }
     expect(diffTrees(tree(t), tree(t), { direction: 'toRemote', deleteExtraneous: true })).toEqual([])
   })
 
-  it('toRemote: lädt neue und geänderte Dateien hoch, legt Ordner an', () => {
-    const local = tree({ 'neu.txt': file(1), 'geaendert.txt': file(5), sub: dir(), 'sub/x.txt': file(1) })
-    const remote = tree({ 'geaendert.txt': file(4) })
+  it('toRemote: uploads new and changed files, creates folders', () => {
+    const local = tree({ 'new.txt': file(1), 'changed.txt': file(5), sub: dir(), 'sub/x.txt': file(1) })
+    const remote = tree({ 'changed.txt': file(4) })
     const a = diffTrees(local, remote, { direction: 'toRemote', deleteExtraneous: false })
-    expect(summary(a)).toEqual(['mkdirRemote:sub', 'upload:geaendert.txt', 'upload:neu.txt', 'upload:sub/x.txt'])
+    expect(summary(a)).toEqual(['mkdirRemote:sub', 'upload:changed.txt', 'upload:new.txt', 'upload:sub/x.txt'])
   })
 
-  it('toRemote: Löschen nur mit deleteExtraneous, Inhalte gelöschter Ordner werden nicht einzeln aufgeführt', () => {
+  it('toRemote: deletes only with deleteExtraneous, contents of deleted folders are not listed individually', () => {
     const local = tree({})
-    const remote = tree({ alt: dir(), 'alt/a.txt': file(1), 'alt/b.txt': file(1), 'x.txt': file(1) })
+    const remote = tree({ old: dir(), 'old/a.txt': file(1), 'old/b.txt': file(1), 'x.txt': file(1) })
     expect(diffTrees(local, remote, { direction: 'toRemote', deleteExtraneous: false })).toEqual([])
     expect(summary(diffTrees(local, remote, { direction: 'toRemote', deleteExtraneous: true }))).toEqual([
-      'deleteRemote:alt',
+      'deleteRemote:old',
       'deleteRemote:x.txt'
     ])
   })
 
-  it('toLocal: spiegelt die Richtung', () => {
-    const local = tree({ 'nur-lokal.txt': file(1) })
-    const remote = tree({ 'nur-remote.txt': file(1), r: dir() })
+  it('toLocal: mirrors the direction', () => {
+    const local = tree({ 'only-local.txt': file(1) })
+    const remote = tree({ 'only-remote.txt': file(1), r: dir() })
     expect(summary(diffTrees(local, remote, { direction: 'toLocal', deleteExtraneous: true }))).toEqual([
-      'deleteLocal:nur-lokal.txt',
-      'download:nur-remote.txt',
+      'deleteLocal:only-local.txt',
+      'download:only-remote.txt',
       'mkdirLocal:r'
     ])
   })
 
-  it('beachtet die Zeit-Toleranz', () => {
+  it('respects the time tolerance', () => {
     const base = 5_000_000
     const same = diffTrees(tree({ f: file(1, base + TOLERANCE_MS) }), tree({ f: file(1, base) }), {
       direction: 'toRemote',
@@ -53,40 +53,40 @@ describe('diffTrees', () => {
     expect(summary(newer)).toEqual(['upload:f'])
   })
 
-  it('both: das Neuere gewinnt, es wird nie gelöscht', () => {
-    const local = tree({ lnew: file(1, 9_000_000), rnew: file(1, 1_000_000), nurlokal: file(1) })
-    const remote = tree({ lnew: file(1, 1_000_000), rnew: file(1, 9_000_000), nurremote: file(1) })
+  it('both: the newer one wins, nothing is ever deleted', () => {
+    const local = tree({ lnew: file(1, 9_000_000), rnew: file(1, 1_000_000), onlylocal: file(1) })
+    const remote = tree({ lnew: file(1, 1_000_000), rnew: file(1, 9_000_000), onlyremote: file(1) })
     expect(summary(diffTrees(local, remote, { direction: 'both', deleteExtraneous: true }))).toEqual([
-      'download:nurremote',
+      'download:onlyremote',
       'download:rnew',
       'upload:lnew',
-      'upload:nurlokal'
+      'upload:onlylocal'
     ])
   })
 
-  it('both: gleiche Zeit, aber andere Größe wird als Konflikt gemeldet statt verschwiegen', () => {
+  it('both: same time but different size is reported as a conflict instead of being hidden', () => {
     const local = tree({ a: file(10, 5_000_000), b: file(10, 5_000_000) })
     const remote = tree({ a: file(12, 5_001_000), b: file(10, 5_000_500) })
     const a = diffTrees(local, remote, { direction: 'both', deleteExtraneous: false })
     expect(summary(a)).toEqual(['conflict:a'])
-    expect(a[0].reason).toMatch(/Größe/)
+    expect(a[0].reason).toMatch(/size/)
   })
 
-  it('meldet Typkonflikte (Datei vs. Ordner) und übergeht deren Inhalt', () => {
+  it('reports type conflicts (file vs. folder) and skips their content', () => {
     const local = tree({ x: file(1), d: dir(), 'd/a.txt': file(1) })
     const remote = tree({ x: dir(), 'x/inner.txt': file(1), d: file(2) })
     const a = diffTrees(local, remote, { direction: 'toRemote', deleteExtraneous: true })
     expect(summary(a)).toEqual(['conflict:d', 'conflict:x'])
-    expect(a.find((x) => x.rel === 'x')?.reason).toMatch(/Datei.*Ordner/)
+    expect(a.find((x) => x.rel === 'x')?.reason).toMatch(/file.*folder/)
   })
 })
 
 describe('isSafeRel', () => {
-  it('akzeptiert relative Pfade innerhalb des Basisordners', () => {
+  it('accepts relative paths inside the base folder', () => {
     expect(isSafeRel('a.txt')).toBe(true)
     expect(isSafeRel('a/b/c.txt')).toBe(true)
   })
-  it('lehnt Ausbruchsversuche ab', () => {
+  it('rejects attempts to escape', () => {
     for (const r of ['', '/etc/passwd', '../x', 'a/../../x', 'a//b', './a', 'a\\b', 'a/.']) expect(isSafeRel(r)).toBe(false)
   })
 })

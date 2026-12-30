@@ -5,6 +5,7 @@ import { EditorTab } from './EditorTab'
 import { FilePane } from './FilePane'
 import { TerminalTab } from './TerminalTab'
 import { TransferPanel } from './TransferPanel'
+import { msg } from '@shared/i18n'
 
 export function SessionView({
   sessionId,
@@ -19,22 +20,22 @@ export function SessionView({
   const { openTab, closeTab, setActiveTab, reconnect, requestCloseSession } = useStore.getState()
   if (!session) return null
 
-  const requestClose = async (t: Tab): Promise<void> => {
-    if (t.kind === 'editor' && t.dirty) {
+  const requestClose = async (tab: Tab): Promise<void> => {
+    if (tab.kind === 'editor' && tab.dirty) {
       const c = await chooseDialog({
-        title: 'Ungespeicherte Änderungen',
-        message: `„${t.title}“ hat ungespeicherte Änderungen. Trotzdem schließen?`,
+        title: msg().unsavedChanges,
+        message: msg().unsavedClose(tab.title),
         choices: [
-          { label: 'Abbrechen', value: 'cancel', variant: 'ghost' },
-          { label: 'Verwerfen', value: 'discard', variant: 'danger' }
+          { label: msg().cancel, value: 'cancel', variant: 'ghost' },
+          { label: msg().discard, value: 'discard', variant: 'danger' }
         ]
       })
       if (c !== 'discard') return
     }
-    closeTab(sessionId, t.id)
+    closeTab(sessionId, tab.id)
   }
 
-  const termCount = session.tabs.filter((t) => t.kind === 'terminal').length
+  const termCount = session.tabs.filter((tab) => tab.kind === 'terminal').length
   const lost = session.status !== 'connected'
 
   return (
@@ -60,7 +61,7 @@ export function SessionView({
               onAuxClick={(e) => e.button === 1 && t.kind !== 'files' && void requestClose(t)}
             >
               <Icon size={14} />
-              <span className="subtab-title">{t.title}</span>
+              <span className="subtab-title">{t.kind === 'files' ? msg().files : t.title}</span>
               {t.kind === 'editor' && t.dirty && <span className="dirty-dot" />}
               {t.kind !== 'files' && (
                 <button
@@ -80,7 +81,7 @@ export function SessionView({
         <button
           type="button"
           className="icon-btn"
-          title="Neues Terminal"
+          title={msg().newTerminal}
           onClick={() => openTab(sessionId, { id: newTabId(), kind: 'terminal', title: `Terminal ${termCount + 1}` })}
         >
           <Plus size={15} />
@@ -91,7 +92,7 @@ export function SessionView({
           {session.info.username}@{session.info.host}
         </span>
         <button type="button" className="btn sm ghost" onClick={() => void requestCloseSession(sessionId)}>
-          <Unplug size={14} /> Trennen
+          <Unplug size={14} /> {msg().disconnect}
         </button>
       </div>
 
@@ -117,7 +118,7 @@ export function SessionView({
           <div className="lost-overlay">
             <div className="lost-card">
               {session.status === 'reconnecting' ? <Spinner size={26} /> : <WifiOff size={28} />}
-              <h3>{session.status === 'reconnecting' ? 'Verbinde neu …' : 'Verbindung getrennt'}</h3>
+              <h3>{session.status === 'reconnecting' ? msg().reconnecting : msg().disconnected}</h3>
               {session.lostReason && session.status !== 'reconnecting' && <p>{session.lostReason}</p>}
               <div className="row gap">
                 <button
@@ -126,10 +127,10 @@ export function SessionView({
                   disabled={session.status === 'reconnecting'}
                   onClick={() => void reconnect(sessionId)}
                 >
-                  <RotateCw size={14} /> Neu verbinden
+                  <RotateCw size={14} /> {msg().reconnect}
                 </button>
                 <button type="button" className="btn" onClick={() => void requestCloseSession(sessionId)}>
-                  <Plug size={14} /> Schließen
+                  <Plug size={14} /> {msg().close}
                 </button>
               </div>
             </div>

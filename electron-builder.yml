@@ -7,16 +7,16 @@ directories:
 files:
   - out/**/*
   - package.json
-# Fenster-Icon für Windows/Linux (wird zur Laufzeit geladen, siehe src/main/index.ts)
+# Window icon for Windows/Linux (loaded at runtime, see src/main/index.ts)
 extraResources:
   - { from: resources/icon.png, to: icon.png }
 asarUnpack:
   - '**/*.node'
 npmRebuild: false
-# Veröffentlichung läuft über den GitHub-Workflow, nicht über electron-builder
+# Publishing happens through the GitHub workflow, not electron-builder
 publish: null
 mac:
-  # Ad-hoc-Signatur (ohne Apple-Entwicklerkonto): ohne gültige Signatur meldet macOS die App als „beschädigt“
+  # Ad-hoc signature (no Apple developer account): without a valid signature macOS reports the app as "damaged"
   identity: '-'
   hardenedRuntime: false
   category: public.app-category.developer-tools

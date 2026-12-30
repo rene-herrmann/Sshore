@@ -4,6 +4,7 @@ import type { SiteInput, SiteProfile } from '@shared/types'
 import { Spinner, Switch } from '../components/ui'
 import { confirmDialog, useStore } from '../store'
 import { errMsg } from '../utils'
+import { msg } from '@shared/i18n'
 
 const COLORS = ['#6d7cff', '#3b9cff', '#19c3a6', '#4cc16b', '#f5a524', '#ff6b6b', '#ff5c8a', '#a56bff']
 
@@ -53,7 +54,7 @@ export function ConnectionsPage(): React.JSX.Element {
 
   const [selected, setSelected] = useState<string | 'new'>('new')
   const [draft, setDraft] = useState<Draft>(emptyDraft)
-  // Der Port wird als Text gehalten, damit das Feld beim Tippen auch leer sein darf
+  // The port is held as text so the field may be empty while typing
   const [portStr, setPortStr] = useState('22')
   const [query, setQuery] = useState('')
   const [busy, setBusy] = useState(false)
@@ -96,14 +97,14 @@ export function ConnectionsPage(): React.JSX.Element {
   })
 
   const doConnect = async (input: SiteInput = buildInput()): Promise<void> => {
-    if (busy) return // z. B. Doppelklick: keine zweite Verbindung parallel aufbauen
+    if (busy) return // e.g. double click: do not open a second connection in parallel
     setBusy(true)
     setError('')
     try {
       await connect(input)
     } catch (e) {
       const m = errMsg(e)
-      if (m !== 'Abgebrochen') setError(m)
+      if (m !== msg().cancelled) setError(m)
     } finally {
       setBusy(false)
     }
@@ -111,11 +112,11 @@ export function ConnectionsPage(): React.JSX.Element {
 
   const doSave = async (): Promise<SiteProfile | undefined> => {
     try {
-      // Lesezeichen gehören dem Profil und werden in der Dateiansicht gepflegt – der (evtl. veraltete) Entwurf überschreibt sie nicht.
+      // Bookmarks belong to the profile and are maintained in the file view – the (possibly outdated) draft does not overwrite them.
       const { bookmarks: _stale, ...input } = buildInput()
       const p = await saveProfile({ ...input, saveSecret: draft.authType === 'agent' ? false : draft.saveSecret })
       setSelected(p.id)
-      toast('success', `„${p.name}“ gespeichert`)
+      toast('success', msg().saved(p.name))
       return p
     } catch (e) {
       setError(errMsg(e))
@@ -132,7 +133,7 @@ export function ConnectionsPage(): React.JSX.Element {
   }
 
   const remove = async (p: SiteProfile): Promise<void> => {
-    if (!(await confirmDialog('Verbindung löschen', `„${p.name}“ wirklich löschen?`, 'Löschen', true))) return
+    if (!(await confirmDialog(msg().deleteConnection, msg().reallyDelete(p.name), msg().delete, true))) return
     await deleteProfile(p.id)
     if (selected === p.id) setSelected('new')
   }
@@ -143,9 +144,9 @@ export function ConnectionsPage(): React.JSX.Element {
         <div className="side-head">
           <div className="search">
             <Search size={14} />
-            <input placeholder="Verbindungen suchen" value={query} onChange={(e) => setQuery(e.target.value)} />
+            <input placeholder={msg().searchConnections} value={query} onChange={(e) => setQuery(e.target.value)} />
           </div>
-          <button type="button" className="icon-btn accent" title="Neue Verbindung" onClick={() => setSelected('new')}>
+          <button type="button" className="icon-btn accent" title={msg().newConnection} onClick={() => setSelected('new')}>
             <Plus size={16} />
           </button>
         </div>
@@ -153,14 +154,14 @@ export function ConnectionsPage(): React.JSX.Element {
           {profiles.length === 0 && (
             <div className="empty-hint">
               <Server size={28} />
-              <p>Noch keine gespeicherten Verbindungen.</p>
+              <p>{msg().noConnections}</p>
             </div>
           )}
           {groups.map(([folder, items]) => (
             <div key={folder || '_'}>
               {folder && <div className="group-label">{folder}</div>}
               {items.map((p) => (
-                // biome-ignore lint/a11y/useSemanticElements: der Eintrag enthält Block-Elemente und ein Kontext-Layout, das ein <button> nicht zuverlässig darstellt
+                // biome-ignore lint/a11y/useSemanticElements: the entry contains block elements and a context layout that a <button> does not render reliably
                 <div
                   key={p.id}
                   className={`site ${selected === p.id ? 'sel' : ''}`}
@@ -191,7 +192,7 @@ export function ConnectionsPage(): React.JSX.Element {
                   <button
                     type="button"
                     className="icon-btn hover-only"
-                    title="Verbinden"
+                    title={msg().connect}
                     onClick={(e) => {
                       e.stopPropagation()
                       void doConnect({ ...toDraft(p), secret: undefined, bookmarks: p.bookmarks })
@@ -211,19 +212,15 @@ export function ConnectionsPage(): React.JSX.Element {
           <div className="conn-hero">
             <div className="hero-ic">{selected === 'new' ? <Zap size={22} /> : <Server size={22} />}</div>
             <div className="grow">
-              <h1>{selected === 'new' ? 'Neue Verbindung' : draft.name || 'Verbindung'}</h1>
-              <p>
-                {selected === 'new'
-                  ? 'Per SFTP mit einem Server verbinden – direkt oder als Profil gespeichert.'
-                  : 'Profil bearbeiten oder direkt verbinden.'}
-              </p>
+              <h1>{selected === 'new' ? msg().newConnection : draft.name || msg().connection}</h1>
+              <p>{selected === 'new' ? msg().newConnectionHint : msg().editProfileHint}</p>
             </div>
             {selectedProfile && (
               <>
                 <button
                   type="button"
                   className="icon-btn"
-                  title="Duplizieren"
+                  title={msg().duplicate}
                   onClick={async () => {
                     const c = await window.api.profiles.duplicate(selectedProfile.id)
                     await useStore.getState().refreshProfiles()
@@ -232,7 +229,7 @@ export function ConnectionsPage(): React.JSX.Element {
                 >
                   <Copy size={16} />
                 </button>
-                <button type="button" className="icon-btn danger" title="Löschen" onClick={() => void remove(selectedProfile)}>
+                <button type="button" className="icon-btn danger" title={msg().delete} onClick={() => void remove(selectedProfile)}>
                   <Trash2 size={16} />
                 </button>
               </>
@@ -247,11 +244,11 @@ export function ConnectionsPage(): React.JSX.Element {
             }}
           >
             <div className="field span2">
-              <label htmlFor={`${uid}-f1`}>Anzeigename</label>
+              <label htmlFor={`${uid}-f1`}>{msg().displayName}</label>
               <input
                 id={`${uid}-f1`}
                 className="input"
-                placeholder="z. B. Produktion Webserver"
+                placeholder={msg().displayNamePlaceholder}
                 value={draft.name}
                 onChange={(e) => set('name', e.target.value)}
               />
@@ -265,7 +262,7 @@ export function ConnectionsPage(): React.JSX.Element {
                 placeholder="server.example.com"
                 value={draft.host}
                 onChange={(e) => set('host', e.target.value)}
-                // biome-ignore lint/a11y/noAutofocus: beim Anlegen eines neuen Profils soll direkt der Host eingegeben werden können
+                // biome-ignore lint/a11y/noAutofocus: when creating a new profile, the host should be typeable right away
                 autoFocus={selected === 'new'}
                 spellCheck={false}
               />
@@ -284,7 +281,7 @@ export function ConnectionsPage(): React.JSX.Element {
             </div>
 
             <div className="field span2">
-              <label htmlFor={`${uid}-f4`}>Benutzername</label>
+              <label htmlFor={`${uid}-f4`}>{msg().username}</label>
               <input
                 id={`${uid}-f4`}
                 className="input"
@@ -298,14 +295,14 @@ export function ConnectionsPage(): React.JSX.Element {
 
             <div className="field span2">
               <div className="field-label" id={`${uid}-auth`}>
-                Authentifizierung
+                {msg().authentication}
               </div>
-              {/* biome-ignore lint/a11y/useSemanticElements: fieldset würde das Layout der Segment-/Farbauswahl verändern */}
+              {/* biome-ignore lint/a11y/useSemanticElements: a fieldset would change the layout of the segment/color picker */}
               <div className="segmented" role="group" aria-labelledby={`${uid}-auth`}>
                 {(
                   [
-                    ['password', 'Passwort', Lock],
-                    ['key', 'SSH-Schlüssel', Key],
+                    ['password', msg().password, Lock],
+                    ['key', msg().sshKey, Key],
                     ['agent', 'SSH-Agent', ShieldCheck]
                   ] as const
                 ).map(([v, label, I]) => (
@@ -319,7 +316,7 @@ export function ConnectionsPage(): React.JSX.Element {
 
             {draft.authType === 'key' && (
               <div className="field span2">
-                <label htmlFor={`${uid}-f5`}>Privater Schlüssel</label>
+                <label htmlFor={`${uid}-f5`}>{msg().privateKey}</label>
                 <div className="input-group">
                   <input
                     id={`${uid}-f5`}
@@ -330,7 +327,7 @@ export function ConnectionsPage(): React.JSX.Element {
                     spellCheck={false}
                   />
                   <button type="button" className="btn" onClick={() => void pickKey()}>
-                    <FolderOpen size={14} /> Wählen
+                    <FolderOpen size={14} /> {msg().choose}
                   </button>
                 </div>
               </div>
@@ -338,7 +335,7 @@ export function ConnectionsPage(): React.JSX.Element {
 
             {draft.authType !== 'agent' && (
               <div className="field span2">
-                <label htmlFor={`${uid}-f6`}>{draft.authType === 'key' ? 'Passphrase (optional)' : 'Passwort'}</label>
+                <label htmlFor={`${uid}-f6`}>{draft.authType === 'key' ? msg().passphraseOptional : msg().password}</label>
                 <input
                   id={`${uid}-f6`}
                   className="input"
@@ -346,26 +343,22 @@ export function ConnectionsPage(): React.JSX.Element {
                   autoComplete="off"
                   placeholder={
                     selectedProfile?.hasSecret
-                      ? '•••••••• (gespeichert – leer lassen zum Beibehalten)'
+                      ? msg().secretSavedPlaceholder
                       : draft.authType === 'key'
-                        ? 'Leer, falls der Schlüssel nicht geschützt ist'
-                        : 'Wird beim Verbinden abgefragt, falls leer'
+                        ? msg().keyUnprotectedPlaceholder
+                        : msg().askWhenConnecting
                   }
                   value={draft.secret}
                   onChange={(e) => set('secret', e.target.value)}
                 />
                 <div className="field-extra">
-                  <Switch
-                    checked={!!draft.saveSecret}
-                    onChange={(v) => set('saveSecret', v)}
-                    label="Sicher im System-Schlüsselbund speichern"
-                  />
+                  <Switch checked={!!draft.saveSecret} onChange={(v) => set('saveSecret', v)} label={msg().storeInKeychain} />
                 </div>
               </div>
             )}
 
             <div className="field">
-              <label htmlFor={`${uid}-f7`}>Start-Ordner (Server)</label>
+              <label htmlFor={`${uid}-f7`}>{msg().startFolderServer}</label>
               <input
                 id={`${uid}-f7`}
                 className="input"
@@ -376,24 +369,24 @@ export function ConnectionsPage(): React.JSX.Element {
               />
             </div>
             <div className="field">
-              <label htmlFor={`${uid}-f8`}>Start-Ordner (lokal)</label>
+              <label htmlFor={`${uid}-f8`}>{msg().startFolderLocal}</label>
               <div className="input-group">
                 <input
                   id={`${uid}-f8`}
                   className="input"
-                  placeholder="Standard: Home"
+                  placeholder={msg().defaultHome}
                   value={draft.localPath}
                   onChange={(e) => set('localPath', e.target.value)}
                   spellCheck={false}
                 />
-                <button type="button" className="btn icon" onClick={() => void pickLocal()} title="Ordner wählen">
+                <button type="button" className="btn icon" onClick={() => void pickLocal()} title={msg().chooseFolder}>
                   <FolderOpen size={14} />
                 </button>
               </div>
             </div>
 
             <div className="field">
-              <label htmlFor={`${uid}-f9`}>Gruppe</label>
+              <label htmlFor={`${uid}-f9`}>{msg().group}</label>
               <input
                 id={`${uid}-f9`}
                 className="input"
@@ -404,9 +397,9 @@ export function ConnectionsPage(): React.JSX.Element {
             </div>
             <div className="field">
               <div className="field-label" id={`${uid}-color`}>
-                Farbe
+                {msg().color}
               </div>
-              {/* biome-ignore lint/a11y/useSemanticElements: fieldset würde das Layout der Segment-/Farbauswahl verändern */}
+              {/* biome-ignore lint/a11y/useSemanticElements: a fieldset would change the layout of the segment/color picker */}
               <div className="swatches" role="group" aria-labelledby={`${uid}-color`}>
                 {COLORS.map((c) => (
                   <button
@@ -425,7 +418,7 @@ export function ConnectionsPage(): React.JSX.Element {
 
             <div className="form-actions span2">
               <button type="button" className="btn" disabled={!valid || busy} onClick={() => void doSave()}>
-                Speichern
+                {msg().save}
               </button>
               <div className="grow" />
               {selectedProfile && (
@@ -438,12 +431,12 @@ export function ConnectionsPage(): React.JSX.Element {
                     if (p) void doConnect({ ...buildInput(), id: p.id })
                   }}
                 >
-                  Speichern & Verbinden
+                  {msg().saveAndConnect}
                 </button>
               )}
               <button type="submit" className="btn primary lg" disabled={!valid || busy}>
                 {busy ? <Spinner /> : <Plug size={16} />}
-                {busy ? 'Verbinde …' : 'Verbinden'}
+                {busy ? msg().connecting : msg().connect}
               </button>
             </div>
           </form>

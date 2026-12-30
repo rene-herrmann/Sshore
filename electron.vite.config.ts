@@ -4,9 +4,9 @@ import { defineConfig } from 'electron-vite'
 import react from '@vitejs/plugin-react'
 
 /**
- * Content-Security-Policy als <meta>-Tag – wirkt auch beim Laden per file:// (anders als ein Response-Header).
- * Nur im Build: der Dev-Server braucht Inline-Skripte und WebSockets für Hot-Reload.
- * 'unsafe-inline' bei Styles ist für Monaco und xterm nötig.
+ * Content Security Policy as a <meta> tag – also applies when loading via file:// (unlike a response header).
+ * Build only: the dev server needs inline scripts and WebSockets for hot reload.
+ * 'unsafe-inline' for styles is required by Monaco and xterm.
  */
 const { version } = JSON.parse(readFileSync(resolve('package.json'), 'utf8')) as { version: string }
 
@@ -27,9 +27,9 @@ const cspPlugin = {
   apply: 'build' as const,
   transformIndexHtml: (html: string): string => {
     const charset = /<meta charset="utf-8"\s*\/?>/i
-    // Lieber der Build bricht ab, als dass die App ohne Content-Security-Policy ausgeliefert wird
+    // Better to fail the build than ship the app without a Content Security Policy
     if (!charset.test(html))
-      throw new Error('CSP: <meta charset> in src/renderer/index.html nicht gefunden – Plugin in electron.vite.config.ts anpassen')
+      throw new Error('CSP: <meta charset> in src/renderer/index.html not found – adjust the plugin in electron.vite.config.ts')
     return html.replace(charset, (m) => `${m}\n    <meta http-equiv="Content-Security-Policy" content="${CSP}" />`)
   }
 }

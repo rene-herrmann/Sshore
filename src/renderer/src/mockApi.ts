@@ -11,8 +11,8 @@ import {
 } from '@shared/types'
 
 /**
- * Demo-Backend für den Betrieb im reinen Browser (ohne Electron).
- * Simuliert Dateisysteme, Sessions und Transfers im Speicher.
+ * Demo backend for running in a plain browser (without Electron).
+ * Simulates file systems, sessions and transfers in memory.
  */
 interface Node {
   isDir: boolean
@@ -55,15 +55,15 @@ function tree(base: string, entries: Record<string, string | null>): Map<string,
 const fsMap: Record<string, Map<string, Node>> = {
   local: tree('/Users/demo', {
     Documents: null,
-    'Documents/Angebot.pdf': '',
-    'Documents/notizen.md': '# Notizen\n\n- Server migrieren\n- Backups prüfen\n',
+    'Documents/Quote.pdf': '',
+    'Documents/notes.md': '# Notes\n\n- Migrate server\n- Check backups\n',
     Downloads: null,
     'Downloads/release-1.4.2.tar.gz': '',
     Desktop: null,
     Projects: null,
-    'Projects/site/index.html': '<!doctype html>\n<html>\n  <body>\n    <h1>Hallo Welt</h1>\n  </body>\n</html>\n',
+    'Projects/site/index.html': '<!doctype html>\n<html>\n  <body>\n    <h1>Hello World</h1>\n  </body>\n</html>\n',
     'Projects/site/style.css': 'body {\n  font-family: system-ui;\n  margin: 0;\n}\n',
-    'Projects/site/app.js': "console.log('Hallo')\n",
+    'Projects/site/app.js': "console.log('Hello')\n",
     '.zshrc': 'export PATH="$HOME/bin:$PATH"\n'
   }),
   remote: tree('/home/demo', {
@@ -80,7 +80,7 @@ const fsMap: Record<string, Map<string, Node>> = {
     '.config': null,
     '.bashrc': '# ~/.bashrc\nalias ll="ls -la"\n',
     'deploy.sh': '#!/bin/bash\nset -e\ngit pull\nnpm ci\npm2 restart all\n',
-    'README.md': '# Demo-Server\n\nDeployment per `deploy.sh`.\n'
+    'README.md': '# Demo server\n\nDeployment via `deploy.sh`.\n'
   })
 }
 type Listener = (...a: unknown[]) => void
@@ -92,14 +92,14 @@ const emit = (ch: string, ...a: unknown[]): void => {
 let profiles: SiteProfile[] = [
   {
     id: 'p1',
-    name: 'Produktion Webserver',
+    name: 'Production web server',
     host: 'web01.example.com',
     port: 22,
     username: 'deploy',
     authType: 'key',
     privateKeyPath: '~/.ssh/id_ed25519',
     color: '#6d7cff',
-    folder: 'Produktion',
+    folder: 'Production',
     bookmarks: ['/home/demo/www', '/home/demo/logs'],
     hasSecret: false
   },
@@ -111,7 +111,7 @@ let profiles: SiteProfile[] = [
     username: 'ubuntu',
     authType: 'password',
     color: '#19c3a6',
-    folder: 'Produktion',
+    folder: 'Production',
     bookmarks: [],
     hasSecret: true
   },
@@ -139,7 +139,7 @@ function list(target: string, path: string): DirListing {
   const m = fsOf(target)
   const dir = norm(path || (target === 'local' ? '/Users/demo' : '/home/demo'))
   const node = m.get(dir)
-  if (!node?.isDir) throw new Error(`Pfad nicht gefunden: ${dir}`)
+  if (!node?.isDir) throw new Error(`Path not found: ${dir}`)
   const entries: FileEntry[] = []
   for (const [p, n] of m) {
     if (p !== dir && dirname(p) === dir) {
@@ -230,7 +230,7 @@ export function installMockApi(): void {
       duplicate: async (id) => {
         const p = profiles.find((x) => x.id === id)
         if (!p) return undefined
-        const c = { ...p, id: `p${Date.now()}`, name: p.name + ' (Kopie)' }
+        const c = { ...p, id: `p${Date.now()}`, name: p.name + ' (copy)' }
         profiles = [...profiles, c]
         return c
       },
@@ -296,7 +296,7 @@ export function installMockApi(): void {
       },
       createFile: async (t, p) => {
         const m = fsOf(t)
-        if (m.has(p)) throw new Error('Ein Eintrag mit diesem Namen existiert bereits')
+        if (m.has(p)) throw new Error('An entry with this name already exists')
         m.set(p, { isDir: false, size: 0, mtime: Date.now(), mode: 0o644, content: '' })
       },
       writeText: async (t, p, content) => {
@@ -326,9 +326,9 @@ export function installMockApi(): void {
       compare: async () => {
         await delay(null, 400)
         return [
-          { id: 'a1', type: 'upload', rel: 'index.html', isDir: false, size: 1824, mtime: Date.now(), reason: 'lokal neuer' },
-          { id: 'a2', type: 'upload', rel: 'assets/logo.svg', isDir: false, size: 5120, mtime: Date.now(), reason: 'neu' },
-          { id: 'a3', type: 'mkdirRemote', rel: 'assets', isDir: true, size: 0, mtime: Date.now(), reason: 'neuer Ordner' },
+          { id: 'a1', type: 'upload', rel: 'index.html', isDir: false, size: 1824, mtime: Date.now(), reason: 'local newer' },
+          { id: 'a2', type: 'upload', rel: 'assets/logo.svg', isDir: false, size: 5120, mtime: Date.now(), reason: 'new' },
+          { id: 'a3', type: 'mkdirRemote', rel: 'assets', isDir: true, size: 0, mtime: Date.now(), reason: 'new folder' },
           {
             id: 'a4',
             type: 'deleteRemote',
@@ -336,7 +336,7 @@ export function installMockApi(): void {
             isDir: false,
             size: 920,
             mtime: Date.now(),
-            reason: 'existiert nicht lokal'
+            reason: 'does not exist locally'
           }
         ]
       },
@@ -344,14 +344,14 @@ export function installMockApi(): void {
     },
     edit: {
       open: async () => {
-        throw new Error('Nur in der Desktop-App verfügbar')
+        throw new Error('Only available in the desktop app')
       },
       stop: async () => undefined,
       list: async () => []
     },
     term: {
       open: async () => {
-        throw new Error('Terminal nur in der Desktop-App verfügbar')
+        throw new Error('Terminal is only available in the desktop app')
       },
       write: () => undefined,
       resize: () => undefined,

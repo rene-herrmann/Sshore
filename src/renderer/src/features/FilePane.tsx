@@ -45,10 +45,11 @@ import {
   splitPath,
   type SortKey
 } from '../utils'
+import { msg } from '@shared/i18n'
 import { startTransfer } from './transferActions'
 
 const ROW_H = 34
-/** Bereiche einer Zeile, an denen man sie ziehen kann; alles andere startet ein Auswahlrechteck. */
+/** Parts of a row it can be dragged by; anything else starts a selection rectangle. */
 const NAME_HIT = '.fname, .tag, .cell.name > svg'
 
 interface Props {
@@ -89,19 +90,19 @@ export function FilePane({ sessionId, side }: Props): React.JSX.Element {
   const scroller = useRef<HTMLDivElement>(null)
   const root = useRef<HTMLDivElement>(null)
   const loadSeq = useRef(0)
-  /** Letzter gescheiterter Ladeversuch: "Erneut versuchen" gilt diesem Ziel, nicht dem zuvor angezeigten Ordner. */
+  /** Last failed load: "Try again" applies to this target, not to the folder shown before. */
   const failedLoad = useRef<{ path: string; opts: { push?: boolean; keepSelection?: boolean } } | null>(null)
   const pendingSelect = useRef<string | null>(null)
   const pathbar = useRef<HTMLDivElement>(null)
   const [marquee, setMarquee] = useState<{ x: number; y: number; w: number; h: number } | null>(null)
-  /** Räumt Maus-Listener eines laufenden Auswahlrechtecks auf (z. B. wenn die Ansicht währenddessen verschwindet). */
+  /** Removes the mouse listeners of a running selection rectangle (e.g. if the view disappears meanwhile). */
   const marqueeCleanup = useRef<(() => void) | null>(null)
   useEffect(() => () => marqueeCleanup.current?.(), [])
 
   const currentPath = listing?.path ?? ''
   const sep = listing?.sep ?? (side === 'remote' ? '/' : window.api.platform === 'win32' ? '\\' : '/')
 
-  // ---------- Laden ----------
+  // ---------- Loading ----------
   const load = useCallback(
     async (path: string, opts: { push?: boolean; keepSelection?: boolean } = {}): Promise<boolean> => {
       const seq = ++loadSeq.current
@@ -141,17 +142,17 @@ export function FilePane({ sessionId, side }: Props): React.JSX.Element {
     [target, sessionId, side, setPath]
   )
 
-  // Erstes Laden
-  // biome-ignore lint/correctness/useExhaustiveDependencies: Nur beim Einblenden laden; später steuern Navigation und Aktualisierung das Laden
+  // Initial load
+  // biome-ignore lint/correctness/useExhaustiveDependencies: only load on mount; afterwards navigation and refresh drive loading
   useEffect(() => {
     const start = side === 'local' ? session?.localPath : session?.remotePath
     void load(start ?? '', { push: true })
     if (side === 'local' && window.api.platform === 'win32') void window.api.fs.drives().then(setDrives)
   }, [])
 
-  // Neu laden nach Transfers/Edits
+  // Reload after transfers/edits
   const firstRefresh = useRef(true)
-  // biome-ignore lint/correctness/useExhaustiveDependencies: Neu laden nur, wenn sich der Refresh-Zähler ändert (nach Übertragungen/Edits)
+  // biome-ignore lint/correctness/useExhaustiveDependencies: only reload when the refresh counter changes (after transfers/edits)
   useEffect(() => {
     if (firstRefresh.current) {
       firstRefresh.current = false
@@ -166,7 +167,7 @@ export function FilePane({ sessionId, side }: Props): React.JSX.Element {
     void (failed ? load(failed.path, failed.opts) : load(currentPath, { keepSelection: true }))
   }
 
-  // Der Verlaufsindex rückt erst nach erfolgreichem Laden weiter, damit er zur Anzeige passt
+  // The history index only advances after a successful load so it matches what is shown
   const goBack = (): void => {
     if (history.index <= 0) return
     const i = history.index - 1
@@ -185,13 +186,13 @@ export function FilePane({ sessionId, side }: Props): React.JSX.Element {
     }
   }
 
-  // Ende des Pfads sichtbar halten
-  // biome-ignore lint/correctness/useExhaustiveDependencies: Pfad und Bearbeitungsmodus sind Auslöser, werden aber im Effekt nicht gelesen
+  // Keep the end of the path visible
+  // biome-ignore lint/correctness/useExhaustiveDependencies: path and edit mode are triggers but are not read inside the effect
   useEffect(() => {
     if (pathbar.current) pathbar.current.scrollLeft = pathbar.current.scrollWidth
   }, [currentPath, editingPath])
 
-  // ---------- Daten aufbereiten ----------
+  // ---------- Prepare data ----------
   const entries = useMemo(() => {
     if (!listing) return []
     const q = filter.trim().toLowerCase()
@@ -199,8 +200,8 @@ export function FilePane({ sessionId, side }: Props): React.JSX.Element {
     return sortEntries(list, sort.key, sort.dir)
   }, [listing, filter, showHidden, sort])
 
-  // Nach "Ordner hoch" den Herkunftsordner markieren
-  // biome-ignore lint/correctness/useExhaustiveDependencies: Auswahl nach "Ordner hoch" nur setzen, wenn eine neue Liste vorliegt
+  // After "folder up" select the folder we came from
+  // biome-ignore lint/correctness/useExhaustiveDependencies: only set the selection after "folder up" once a new listing is there
   useEffect(() => {
     const p = pendingSelect.current
     if (!p || !listing) return
@@ -239,7 +240,7 @@ export function FilePane({ sessionId, side }: Props): React.JSX.Element {
     else if (top + ROW_H > el.scrollTop + el.clientHeight) el.scrollTop = top + ROW_H - el.clientHeight
   }
 
-  // ---------- Aktionen ----------
+  // ---------- Actions ----------
   const openEntry = (e: FileEntry): void => {
     if (e.isDir) {
       void go(e.path)
@@ -258,13 +259,11 @@ export function FilePane({ sessionId, side }: Props): React.JSX.Element {
   const doDelete = async (list: FileEntry[] = selectedEntries): Promise<void> => {
     if (!list.length) return
     if (settings.confirmDelete) {
-      const what = list.length === 1 ? `„${list[0].name}“` : `${list.length} Einträge`
+      const what = list.length === 1 ? `“${list[0].name}”` : msg().entries(list.length)
       const ok = await confirmDialog(
-        'Löschen',
-        side === 'local'
-          ? `${what} in den Papierkorb verschieben?`
-          : `${what} endgültig vom Server löschen? Das kann nicht rückgängig gemacht werden.`,
-        side === 'local' ? 'In den Papierkorb' : 'Löschen',
+        msg().delete,
+        side === 'local' ? msg().confirmDeleteTrash(what) : msg().confirmDeleteRemote(what),
+        side === 'local' ? msg().toTrash : msg().delete,
         true
       )
       if (!ok) return
@@ -276,14 +275,9 @@ export function FilePane({ sessionId, side }: Props): React.JSX.Element {
         await window.api.fs.remove(target, e.path, isDir)
         deleted++
       } catch (err) {
-        // Lokal nie still dauerhaft löschen: erst nachfragen, wenn es keinen Papierkorb gibt
+        // Never delete permanently without asking locally: confirm first if there is no trash
         if (side === 'local' && errMsg(err).startsWith('TRASH_UNAVAILABLE')) {
-          const ok = await confirmDialog(
-            'Papierkorb nicht verfügbar',
-            `„${e.name}“ kann nicht in den Papierkorb verschoben werden. Endgültig löschen? Das kann nicht rückgängig gemacht werden.`,
-            'Endgültig löschen',
-            true
-          )
+          const ok = await confirmDialog(msg().trashUnavailable, msg().confirmDeletePermanently(e.name), msg().deletePermanently, true)
           if (!ok) continue
           try {
             await window.api.fs.remove(target, e.path, isDir, true)
@@ -296,21 +290,21 @@ export function FilePane({ sessionId, side }: Props): React.JSX.Element {
         toast('error', `${e.name}: ${errMsg(err)}`)
       }
     }
-    if (deleted === list.length) toast('success', list.length === 1 ? `„${list[0].name}“ gelöscht` : `${list.length} Einträge gelöscht`)
+    if (deleted === list.length) toast('success', list.length === 1 ? msg().deletedOne(list[0].name) : msg().deletedMany(list.length))
     refresh()
   }
 
   const doRename = async (e: FileEntry | undefined = selectedEntries[0]): Promise<void> => {
     if (!e) return
     const name = await promptDialog({
-      title: 'Umbenennen',
-      label: 'Neuer Name',
+      title: msg().rename,
+      label: msg().newName,
       initial: e.name,
-      confirmText: 'Umbenennen',
+      confirmText: msg().rename,
       selectBase: !e.isDir
     })
     if (!name || name === e.name) return
-    if (/[\\/]/.test(name) || name === '.' || name === '..') return toast('error', 'Ungültiger Name')
+    if (/[\\/]/.test(name) || name === '.' || name === '..') return toast('error', msg().invalidName)
     try {
       const dest = joinPath(currentPath, name, sep)
       await window.api.fs.rename(target, e.path, dest)
@@ -322,9 +316,9 @@ export function FilePane({ sessionId, side }: Props): React.JSX.Element {
   }
 
   const doMkdir = async (): Promise<void> => {
-    const name = await promptDialog({ title: 'Neuer Ordner', label: 'Ordnername', confirmText: 'Erstellen' })
+    const name = await promptDialog({ title: msg().newFolder, label: msg().folderName, confirmText: msg().create })
     if (!name) return
-    if (/[\\/]/.test(name) || name === '.' || name === '..') return toast('error', 'Ungültiger Name')
+    if (/[\\/]/.test(name) || name === '.' || name === '..') return toast('error', msg().invalidName)
     try {
       const p = joinPath(currentPath, name, sep)
       await window.api.fs.mkdir(target, p)
@@ -336,12 +330,12 @@ export function FilePane({ sessionId, side }: Props): React.JSX.Element {
   }
 
   const doNewFile = async (): Promise<void> => {
-    const name = await promptDialog({ title: 'Neue Datei', label: 'Dateiname', confirmText: 'Erstellen' })
+    const name = await promptDialog({ title: msg().newFile, label: msg().fileName, confirmText: msg().create })
     if (!name) return
-    if (/[\\/]/.test(name) || name === '.' || name === '..') return toast('error', 'Ungültiger Name')
-    // macOS und Windows unterscheiden lokal nicht zwischen Groß- und Kleinschreibung; der Main-Prozess prüft zusätzlich
+    if (/[\\/]/.test(name) || name === '.' || name === '..') return toast('error', msg().invalidName)
+    // macOS and Windows are not case-sensitive locally; the main process checks as well
     const key = nameKey(target === 'local' && window.api.platform !== 'linux')
-    if (listing?.entries.some((e) => key(e.name) === key(name))) return toast('error', 'Ein Eintrag mit diesem Namen existiert bereits')
+    if (listing?.entries.some((e) => key(e.name) === key(name))) return toast('error', msg().entryExists)
     try {
       const p = joinPath(currentPath, name, sep)
       await window.api.fs.createFile(target, p)
@@ -355,8 +349,8 @@ export function FilePane({ sessionId, side }: Props): React.JSX.Element {
 
   const copyPath = (p: string): void => {
     navigator.clipboard.writeText(p).then(
-      () => toast('info', 'Pfad kopiert'),
-      () => toast('error', 'Der Pfad konnte nicht in die Zwischenablage kopiert werden')
+      () => toast('info', msg().pathCopied),
+      () => toast('error', msg().pathCopyFailed)
     )
   }
 
@@ -365,14 +359,14 @@ export function FilePane({ sessionId, side }: Props): React.JSX.Element {
       if (side === 'local') await window.api.fs.openLocal(e.path)
       else {
         await window.api.edit.open(sessionId, e.path)
-        toast('info', `„${e.name}“ geöffnet – Änderungen werden beim Speichern automatisch hochgeladen`)
+        toast('info', msg().openedExternally(e.name))
       }
     } catch (err) {
       toast('error', errMsg(err))
     }
   }
 
-  // Lesezeichen (nur Remote, nur gespeicherte Profile)
+  // Bookmarks (remote only, saved profiles only)
   const bookmarks = profile?.bookmarks ?? []
   const isBookmarked = bookmarks.includes(currentPath)
   const saveBookmarks = async (list: string[]): Promise<void> => {
@@ -384,7 +378,7 @@ export function FilePane({ sessionId, side }: Props): React.JSX.Element {
     const r = (ev.currentTarget as HTMLElement).getBoundingClientRect()
     const items: MenuItem[] = [
       {
-        label: isBookmarked ? 'Lesezeichen entfernen' : 'Aktuellen Ordner merken',
+        label: isBookmarked ? msg().removeBookmark : msg().bookmarkFolder,
         icon: isBookmarked ? Star : BookmarkPlus,
         disabled: !profile,
         onClick: () => void saveBookmarks(isBookmarked ? bookmarks.filter((b) => b !== currentPath) : [...bookmarks, currentPath])
@@ -392,12 +386,12 @@ export function FilePane({ sessionId, side }: Props): React.JSX.Element {
       { separator: true },
       ...(bookmarks.length
         ? bookmarks.map((b) => ({ label: b, icon: Bookmark, onClick: () => void go(b) }))
-        : [{ label: profile ? 'Keine Lesezeichen' : 'Nur für gespeicherte Verbindungen', disabled: true }])
+        : [{ label: profile ? msg().noBookmarks : msg().bookmarksSavedOnly, disabled: true }])
     ]
     setMenu({ x: r.left, y: r.bottom + 4, items })
   }
 
-  // ---------- Kontextmenü ----------
+  // ---------- Context menu ----------
   const onContext = (ev: React.MouseEvent, e?: FileEntry): void => {
     ev.preventDefault()
     let sel = selectedEntries
@@ -411,14 +405,14 @@ export function FilePane({ sessionId, side }: Props): React.JSX.Element {
     if (e) {
       if (one) {
         items.push({
-          label: one.isDir ? 'Öffnen' : 'Im Editor öffnen',
+          label: one.isDir ? msg().open : msg().openInEditor,
           icon: one.isDir ? FolderOpen : Edit3,
           hint: 'Enter',
           onClick: () => openEntry(one)
         })
         if (!one.isDir)
           items.push({
-            label: side === 'local' ? 'Mit Standard-App öffnen' : 'Extern bearbeiten (Auto-Upload)',
+            label: side === 'local' ? msg().openDefaultApp : msg().editExternally,
             icon: ExternalLink,
             onClick: () => void editExternal(one)
           })
@@ -426,43 +420,47 @@ export function FilePane({ sessionId, side }: Props): React.JSX.Element {
       items.push({
         label:
           side === 'local'
-            ? `Hochladen${sel.length > 1 ? ` (${sel.length})` : ''}`
-            : `Herunterladen${sel.length > 1 ? ` (${sel.length})` : ''}`,
+            ? `${msg().upload}${sel.length > 1 ? ` (${sel.length})` : ''}`
+            : `${msg().download}${sel.length > 1 ? ` (${sel.length})` : ''}`,
         icon: side === 'local' ? Upload : Download,
         hint: 'F5',
         onClick: () => doTransfer(sel)
       })
       items.push({ separator: true })
-      items.push({ label: 'Umbenennen', icon: Pencil, hint: 'F2', disabled: !one, onClick: () => void doRename(one) })
-      items.push({ label: 'Löschen', icon: Trash2, danger: true, hint: 'Entf', onClick: () => void doDelete(sel) })
+      items.push({ label: msg().rename, icon: Pencil, hint: 'F2', disabled: !one, onClick: () => void doRename(one) })
+      items.push({ label: msg().delete, icon: Trash2, danger: true, hint: msg().deleteKey, onClick: () => void doDelete(sel) })
       if (side === 'remote')
-        items.push({ label: 'Rechte ändern …', icon: Shield, onClick: () => setModal({ kind: 'chmod', sessionId, entries: sel }) })
+        items.push({
+          label: msg().changePermissionsMenu,
+          icon: Shield,
+          onClick: () => setModal({ kind: 'chmod', sessionId, entries: sel })
+        })
       items.push({ separator: true })
-      if (one) items.push({ label: 'Pfad kopieren', icon: Copy, onClick: () => copyPath(one.path) })
+      if (one) items.push({ label: msg().copyPath, icon: Copy, onClick: () => copyPath(one.path) })
       if (one && side === 'local')
         items.push({
-          label: window.api.platform === 'darwin' ? 'Im Finder zeigen' : 'Im Explorer zeigen',
+          label: window.api.platform === 'darwin' ? msg().showInFinder : msg().showInExplorer,
           icon: FolderOpen,
           onClick: () => void window.api.fs.revealLocal(one.path)
         })
       items.push({ separator: true })
     }
-    items.push({ label: 'Neuer Ordner', icon: FolderPlus, hint: 'F7', onClick: () => void doMkdir() })
-    items.push({ label: 'Neue Datei', icon: FilePlus, onClick: () => void doNewFile() })
+    items.push({ label: msg().newFolder, icon: FolderPlus, hint: 'F7', onClick: () => void doMkdir() })
+    items.push({ label: msg().newFile, icon: FilePlus, onClick: () => void doNewFile() })
     if (!e) {
-      const m = window.api.platform === 'darwin' ? '⌘' : 'Strg+'
+      const m = window.api.platform === 'darwin' ? '⌘' : msg().ctrlPrefix
       items.push({ separator: true })
-      items.push({ label: 'Alles auswählen', hint: `${m}A`, disabled: !entries.length, onClick: selectAll })
-      items.push({ label: 'Auswahl umkehren', hint: `${m}I`, disabled: !entries.length, onClick: invertSelection })
-      items.push({ label: 'Nach Muster auswählen …', hint: '+', disabled: !entries.length, onClick: () => void selectByMask(true) })
-      items.push({ label: 'Auswahl aufheben', hint: 'Esc', disabled: !selected.size, onClick: () => setSelected(new Set()) })
+      items.push({ label: msg().selectAll, hint: `${m}A`, disabled: !entries.length, onClick: selectAll })
+      items.push({ label: msg().invertSelection, hint: `${m}I`, disabled: !entries.length, onClick: invertSelection })
+      items.push({ label: msg().selectByPatternMenu, hint: '+', disabled: !entries.length, onClick: () => void selectByMask(true) })
+      items.push({ label: msg().clearSelection, hint: 'Esc', disabled: !selected.size, onClick: () => setSelected(new Set()) })
       items.push({ separator: true })
     }
-    items.push({ label: 'Aktualisieren', icon: RefreshCw, hint: window.api.platform === 'darwin' ? '⌘R' : 'Ctrl+R', onClick: refresh })
+    items.push({ label: msg().refresh, icon: RefreshCw, hint: window.api.platform === 'darwin' ? '⌘R' : 'Ctrl+R', onClick: refresh })
     setMenu({ x: ev.clientX, y: ev.clientY, items })
   }
 
-  // ---------- Auswahl & Tastatur ----------
+  // ---------- Selection & keyboard ----------
   const selectIndex = (idx: number, mode: 'single' | 'toggle' | 'range', additive = false): void => {
     const e = entries[idx]
     if (!e) return
@@ -487,7 +485,7 @@ export function FilePane({ sessionId, side }: Props): React.JSX.Element {
     scrollIntoView(idx + offset)
   }
 
-  /** Cursor bewegen, ohne die Auswahl zu verändern (Strg/Alt + Pfeil). */
+  /** Move the cursor without changing the selection (Ctrl/Alt + arrow). */
   const moveCursor = (idx: number): void => {
     const i = Math.max(0, Math.min(entries.length - 1, idx))
     setCursor(i)
@@ -503,10 +501,10 @@ export function FilePane({ sessionId, side }: Props): React.JSX.Element {
 
   const selectByMask = async (add: boolean): Promise<void> => {
     const mask = await promptDialog({
-      title: add ? 'Nach Muster auswählen' : 'Nach Muster abwählen',
-      label: 'Muster, mehrere mit ; trennen (z. B. *.log; backup-*)',
+      title: add ? msg().selectByPattern : msg().deselectByPattern,
+      label: msg().patternLabel,
       initial: '*',
-      confirmText: add ? 'Auswählen' : 'Abwählen'
+      confirmText: add ? msg().select : msg().deselect
     })
     if (!mask) return
     const re = maskToRegExp(mask)
@@ -520,17 +518,17 @@ export function FilePane({ sessionId, side }: Props): React.JSX.Element {
       }
       return n
     })
-    toast('info', `${hits.length} ${hits.length === 1 ? 'Eintrag' : 'Einträge'} ${add ? 'ausgewählt' : 'abgewählt'}`)
+    toast('info', add ? msg().selectedCount(hits.length) : msg().deselectedCount(hits.length))
   }
 
-  /** Auswahlrechteck: Maus in leeren Bereich/Nebenspalten drücken und ziehen. */
+  /** Selection rectangle: press the mouse in empty space/secondary columns and drag. */
   const onRowsMouseDown = (ev: React.MouseEvent<HTMLDivElement>): void => {
     const el = scroller.current
     if (ev.button !== 0 || !el || error) return
     const target = ev.target as HTMLElement
     if (target.closest(NAME_HIT)) return
     const box = el.getBoundingClientRect()
-    if (ev.clientX - box.left >= el.clientWidth || ev.clientY - box.top >= el.clientHeight) return // Scrollbalken
+    if (ev.clientX - box.left >= el.clientWidth || ev.clientY - box.top >= el.clientHeight) return // scrollbar
     ev.preventDefault()
     root.current?.focus()
 
@@ -587,7 +585,7 @@ export function FilePane({ sessionId, side }: Props): React.JSX.Element {
       cancelAnimationFrame(raf)
       marqueeCleanup.current = null
       setMarquee(null)
-      // Klick auf leere Fläche hebt die Auswahl auf (Klick auf eine Zeile regelt deren onClick)
+      // Clicking empty space clears the selection (clicking a row is handled by its onClick)
       if (!active && !additive && !onRow) setSelected(new Set())
     }
     window.addEventListener('mousemove', move)
@@ -602,7 +600,7 @@ export function FilePane({ sessionId, side }: Props): React.JSX.Element {
   const onKeyDown = (ev: React.KeyboardEvent): void => {
     const tag = (ev.target as HTMLElement).tagName
     if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') return
-    // Enter/Leertaste auf einer fokussierten Schaltfläche löst die Schaltfläche aus, nicht die Zeilenaktion
+    // Enter/space on a focused button triggers the button, not the row action
     if (tag === 'BUTTON' && (ev.key === 'Enter' || ev.key === ' ')) return
     const mod = ev.metaKey || ev.ctrlKey
     switch (ev.key) {
@@ -634,12 +632,12 @@ export function FilePane({ sessionId, side }: Props): React.JSX.Element {
         selectIndex(ev.key === 'Home' ? 0 : entries.length - 1, ev.shiftKey ? 'range' : 'single')
         break
       case ' ':
-        // Leertaste: Eintrag unter dem Cursor an-/abwählen
+        // Space: toggle the entry under the cursor
         ev.preventDefault()
         if (entries.length) selectIndex(Math.max(0, cursor), 'toggle')
         break
       case 'Insert':
-        // wie WinSCP: an-/abwählen und eine Zeile weiter
+        // as in WinSCP: toggle and move one row down
         ev.preventDefault()
         if (entries.length) {
           const i = Math.max(0, cursor)
@@ -689,7 +687,7 @@ export function FilePane({ sessionId, side }: Props): React.JSX.Element {
           ev.preventDefault()
           invertSelection()
         } else if (!mod && (ev.key === '+' || ev.key === '-')) {
-          ev.preventDefault() // sonst landet das Zeichen im autofokussierten Dialogfeld
+          ev.preventDefault() // otherwise the character ends up in the autofocused dialog field
           void selectByMask(ev.key === '+')
         } else if (mod && ev.key.toLowerCase() === 'r') {
           ev.preventDefault()
@@ -710,7 +708,7 @@ export function FilePane({ sessionId, side }: Props): React.JSX.Element {
     }
     const payload: DragPayload = { sessionId, side, entries: list.map((x) => ({ name: x.name, path: x.path })) }
     ev.dataTransfer.setData('application/x-sshore', JSON.stringify(payload))
-    // Während des Ziehens sind die Daten nicht lesbar, nur die Typen: Herkunft darüber kenntlich machen
+    // While dragging only the types are readable, not the data: mark the origin that way
     ev.dataTransfer.setData(`application/x-sshore-session-${sessionId}`, '1')
     ev.dataTransfer.setData(`application/x-sshore-side-${side}`, '1')
     ev.dataTransfer.effectAllowed = 'copy'
@@ -718,7 +716,7 @@ export function FilePane({ sessionId, side }: Props): React.JSX.Element {
 
   const acceptsDrop = (ev: React.DragEvent): boolean => {
     const types = ev.dataTransfer.types
-    // Interne Drags nur aus dem anderen Pane derselben Verbindung (onDrop verwirft alles andere)
+    // Internal drags only from the other pane of the same connection (onDrop discards everything else)
     if (types.includes('application/x-sshore'))
       return types.includes(`application/x-sshore-session-${sessionId}`) && !types.includes(`application/x-sshore-side-${side}`)
     return side === 'remote' && types.includes('Files')
@@ -733,7 +731,7 @@ export function FilePane({ sessionId, side }: Props): React.JSX.Element {
       try {
         p = JSON.parse(raw) as DragPayload
       } catch {
-        /* fremde oder beschädigte Drag-Daten ignorieren */
+        /* ignore foreign or broken drag data */
       }
       if (p && p.sessionId === sessionId && p.side !== side && Array.isArray(p.entries))
         void startTransfer(sessionId, p.side, p.entries, destDir)
@@ -762,14 +760,14 @@ export function FilePane({ sessionId, side }: Props): React.JSX.Element {
   for (let i = start; i < end; i++) visible.push(i)
 
   const showMode = side === 'remote'
-  const title = side === 'local' ? 'Lokal' : (session?.info.name ?? 'Remote')
+  const title = side === 'local' ? msg().local : (session?.info.name ?? msg().remote)
 
   return (
-    // biome-ignore lint/a11y/noStaticElementInteractions: Container für Tastaturnavigation, Drag & Drop und Kontextmenü der Dateiliste
+    // biome-ignore lint/a11y/noStaticElementInteractions: container for keyboard navigation, drag & drop and the context menu of the file list
     <div
       ref={root}
       className={`pane ${side} ${dropHover === '__pane' ? 'drop' : ''}`}
-      // biome-ignore lint/a11y/noNoninteractiveTabindex: der Bereich muss fokussierbar sein, damit die Tastaturbedienung (Pfeile, F2, Entf …) funktioniert
+      // biome-ignore lint/a11y/noNoninteractiveTabindex: the area must be focusable for keyboard control (arrows, F2, Del …) to work
       tabIndex={0}
       onKeyDown={onKeyDown}
       onDragOver={(e) => {
@@ -785,7 +783,7 @@ export function FilePane({ sessionId, side }: Props): React.JSX.Element {
     >
       <div className="pane-nav">
         <span className={`pane-badge ${side}`}>{title}</span>
-        <button type="button" className="icon-btn" onClick={goBack} disabled={history.index <= 0} title="Zurück">
+        <button type="button" className="icon-btn" onClick={goBack} disabled={history.index <= 0} title={msg().back}>
           <ArrowLeft size={15} />
         </button>
         <button
@@ -793,11 +791,11 @@ export function FilePane({ sessionId, side }: Props): React.JSX.Element {
           className="icon-btn"
           onClick={goForward}
           disabled={history.index >= history.stack.length - 1}
-          title="Vorwärts"
+          title={msg().forward}
         >
           <ArrowRight size={15} />
         </button>
-        <button type="button" className="icon-btn" onClick={goUp} disabled={!listing?.parent} title="Ordner hoch (Rücktaste)">
+        <button type="button" className="icon-btn" onClick={goUp} disabled={!listing?.parent} title={msg().folderUpHint}>
           <ArrowUp size={15} />
         </button>
         {drives.length > 0 && (
@@ -820,11 +818,11 @@ export function FilePane({ sessionId, side }: Props): React.JSX.Element {
               e.preventDefault()
               const p = editingPath
               setEditingPath(null)
-              if (p.trim() && p !== currentPath && !(await go(p.trim()))) toast('error', 'Pfad nicht erreichbar')
+              if (p.trim() && p !== currentPath && !(await go(p.trim()))) toast('error', msg().pathUnreachable)
             }}
           >
             <input
-              // biome-ignore lint/a11y/noAutofocus: Inline-Bearbeitung des Pfads – das Feld soll sofort Eingaben annehmen
+              // biome-ignore lint/a11y/noAutofocus: inline path editing – the field should accept input right away
               autoFocus
               className="path-input"
               value={editingPath}
@@ -835,13 +833,13 @@ export function FilePane({ sessionId, side }: Props): React.JSX.Element {
             />
           </form>
         ) : (
-          // biome-ignore lint/a11y/noStaticElementInteractions: Klick auf freie Fläche der Pfadleiste ist eine Mausabkürzung – per Tastatur öffnet Strg/⌘+L die Bearbeitung, die Teilpfade sind Buttons
-          // biome-ignore lint/a11y/useKeyWithClickEvents: siehe oben
+          // biome-ignore lint/a11y/noStaticElementInteractions: clicking empty space in the path bar is a mouse shortcut – by keyboard Ctrl/⌘+L opens editing, the path segments are buttons
+          // biome-ignore lint/a11y/useKeyWithClickEvents: see above
           <div
             ref={pathbar}
             className="pathbar"
             onClick={(e) => e.target === e.currentTarget && setEditingPath(currentPath)}
-            title="Klicken zum Bearbeiten"
+            title={msg().clickToEdit}
           >
             {crumbs.map((c, i) => (
               <span key={c.path} className="crumb-wrap">
@@ -857,19 +855,19 @@ export function FilePane({ sessionId, side }: Props): React.JSX.Element {
       </div>
 
       <div className="pane-tools">
-        <button type="button" className="icon-btn" title="Aktualisieren (Strg/⌘+R)" onClick={refresh}>
+        <button type="button" className="icon-btn" title={msg().refreshHint} onClick={refresh}>
           <RefreshCw size={15} />
         </button>
-        <button type="button" className="icon-btn" title="Neuer Ordner (F7)" onClick={() => void doMkdir()}>
+        <button type="button" className="icon-btn" title={msg().newFolderHint} onClick={() => void doMkdir()}>
           <FolderPlus size={15} />
         </button>
-        <button type="button" className="icon-btn" title="Neue Datei" onClick={() => void doNewFile()}>
+        <button type="button" className="icon-btn" title={msg().newFile} onClick={() => void doNewFile()}>
           <FilePlus size={15} />
         </button>
         <button
           type="button"
           className="icon-btn"
-          title="Umbenennen (F2)"
+          title={msg().renameHint}
           disabled={selectedEntries.length !== 1}
           onClick={() => void doRename()}
         >
@@ -878,7 +876,7 @@ export function FilePane({ sessionId, side }: Props): React.JSX.Element {
         <button
           type="button"
           className="icon-btn danger"
-          title="Löschen (Entf)"
+          title={msg().deleteHint}
           disabled={!selectedEntries.length}
           onClick={() => void doDelete()}
         >
@@ -888,18 +886,18 @@ export function FilePane({ sessionId, side }: Props): React.JSX.Element {
         <button type="button" className="btn sm accent-soft" disabled={!selectedEntries.length} onClick={() => doTransfer()} title="F5">
           {side === 'local' ? (
             <>
-              <Upload size={14} /> Hochladen
+              <Upload size={14} /> {msg().upload}
             </>
           ) : (
             <>
-              <Download size={14} /> Herunterladen
+              <Download size={14} /> {msg().download}
             </>
           )}
         </button>
         <div className="grow" />
         <div className="filter">
           <Search size={13} />
-          <input placeholder="Filtern" value={filter} onChange={(e) => setFilter(e.target.value)} />
+          <input placeholder={msg().filter} value={filter} onChange={(e) => setFilter(e.target.value)} />
           {filter && (
             <button type="button" className="icon-btn tiny" onClick={() => setFilter('')}>
               <X size={12} />
@@ -909,17 +907,17 @@ export function FilePane({ sessionId, side }: Props): React.JSX.Element {
         <button
           type="button"
           className={`icon-btn ${showHidden ? 'on' : ''}`}
-          title={showHidden ? 'Versteckte Dateien ausblenden' : 'Versteckte Dateien anzeigen'}
+          title={showHidden ? msg().hideHidden : msg().showHidden}
           onClick={() => setShowHidden((v) => !v)}
         >
           {showHidden ? <Eye size={15} /> : <EyeOff size={15} />}
         </button>
         {side === 'remote' && (
           <>
-            <button type="button" className={`icon-btn ${isBookmarked ? 'on' : ''}`} title="Lesezeichen" onClick={bookmarkMenu}>
+            <button type="button" className={`icon-btn ${isBookmarked ? 'on' : ''}`} title={msg().bookmarks} onClick={bookmarkMenu}>
               <Bookmark size={15} fill={isBookmarked ? 'currentColor' : 'none'} />
             </button>
-            <button type="button" className="icon-btn" title="Ordner synchronisieren" onClick={() => setModal({ kind: 'sync', sessionId })}>
+            <button type="button" className="icon-btn" title={msg().syncFolders} onClick={() => setModal({ kind: 'sync', sessionId })}>
               <FolderSync size={15} />
             </button>
           </>
@@ -928,17 +926,17 @@ export function FilePane({ sessionId, side }: Props): React.JSX.Element {
 
       <div className={`table-head ${showMode ? 'with-mode' : ''}`}>
         <button type="button" onClick={() => toggleSort('name')}>
-          Name {sortMark('name')}
+          {msg().name} {sortMark('name')}
         </button>
         <button type="button" className="r" onClick={() => toggleSort('size')}>
-          Größe {sortMark('size')}
+          {msg().size} {sortMark('size')}
         </button>
         <button type="button" onClick={() => toggleSort('mtime')}>
-          Geändert {sortMark('mtime')}
+          {msg().modified} {sortMark('mtime')}
         </button>
         {showMode && (
           <button type="button" onClick={() => toggleSort('mode')}>
-            Rechte {sortMark('mode')}
+            {msg().permissions} {sortMark('mode')}
           </button>
         )}
       </div>
@@ -960,11 +958,11 @@ export function FilePane({ sessionId, side }: Props): React.JSX.Element {
             <p>{error}</p>
             <div className="row gap">
               <button type="button" className="btn sm" onClick={refresh}>
-                Erneut versuchen
+                {msg().retry}
               </button>
               {listing?.parent && (
                 <button type="button" className="btn sm" onClick={goUp}>
-                  Ordner hoch
+                  {msg().folderUp}
                 </button>
               )}
             </div>
@@ -975,7 +973,7 @@ export function FilePane({ sessionId, side }: Props): React.JSX.Element {
               const style = { top: ri * ROW_H, height: ROW_H }
               if (hasUp && ri === 0) {
                 return (
-                  // biome-ignore lint/a11y/noStaticElementInteractions: Drop-Ziel; per Tastatur erreichbar über Backspace/Alt+Pfeil hoch im Pane
+                  // biome-ignore lint/a11y/noStaticElementInteractions: drop target; reachable by keyboard via Backspace/Alt+arrow up in the pane
                   <div
                     key="__up"
                     className={`row-item up ${showMode ? 'with-mode' : ''} ${dropHover === '__up' ? 'drop-target' : ''}`}
@@ -1007,7 +1005,7 @@ export function FilePane({ sessionId, side }: Props): React.JSX.Element {
               const { Icon, cls } = iconFor(e.name, e.isDir, e.isSymlink)
               const sel = selected.has(e.path)
               return (
-                // biome-ignore lint/a11y/useKeyWithClickEvents: Auswahl und Öffnen per Tastatur laufen über den Handler des Panes (Pfeile, Enter, Leertaste)
+                // biome-ignore lint/a11y/useKeyWithClickEvents: keyboard selection and opening go through the pane handler (arrows, Enter, space)
                 <div
                   key={e.path}
                   role="option"
@@ -1015,7 +1013,7 @@ export function FilePane({ sessionId, side }: Props): React.JSX.Element {
                   tabIndex={-1}
                   className={`row-item ${showMode ? 'with-mode' : ''} ${sel ? 'sel' : ''} ${cursor === idx ? 'cur' : ''} ${dropHover === e.path ? 'drop-target' : ''}`}
                   style={style}
-                  // draggable nur, wenn auf Icon/Name gedrückt wird; sonst startet ein Auswahlrechteck
+                  // draggable only when pressed on icon/name; otherwise a selection rectangle starts
                   onMouseDown={(ev) => {
                     ;(ev.currentTarget as HTMLElement).draggable = !!(ev.target as HTMLElement).closest(NAME_HIT)
                   }}
@@ -1050,7 +1048,7 @@ export function FilePane({ sessionId, side }: Props): React.JSX.Element {
                   <div className="cell name">
                     <Icon size={16} className={cls} />
                     <span className="fname">{e.name}</span>
-                    {e.isSymlink && <span className="tag">Link</span>}
+                    {e.isSymlink && <span className="tag">{msg().link}</span>}
                   </div>
                   <div className="cell r muted">{e.isDir ? '' : formatSize(e.size)}</div>
                   <div className="cell muted">{formatDate(e.mtime)}</div>
@@ -1060,19 +1058,18 @@ export function FilePane({ sessionId, side }: Props): React.JSX.Element {
             })}
             {marquee && <div className="marquee" style={{ left: marquee.x, top: marquee.y, width: marquee.w, height: marquee.h }} />}
             {!loading && !error && entries.length === 0 && (
-              <div className="empty-folder">{filter ? 'Keine Treffer' : 'Dieser Ordner ist leer'}</div>
+              <div className="empty-folder">{filter ? msg().noMatches : msg().emptyFolder}</div>
             )}
           </div>
         )}
       </div>
 
       <div className="pane-status">
-        <span>
-          {entries.length} {entries.length === 1 ? 'Eintrag' : 'Einträge'}
-        </span>
+        <span>{msg().entries(entries.length)}</span>
         {selectedEntries.length > 0 && (
           <span className="accent-text">
-            {selectedEntries.length} ausgewählt{selectedSize ? ` · ${formatSize(selectedSize)}` : ''}
+            {msg().statusSelected(selectedEntries.length)}
+            {selectedSize ? ` · ${formatSize(selectedSize)}` : ''}
           </span>
         )}
       </div>

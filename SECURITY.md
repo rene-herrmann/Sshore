@@ -1,23 +1,23 @@
-# Sicherheitsrichtlinie
+# Security policy
 
-Sshore verwaltet Zugangsdaten und Dateien auf entfernten Servern – Sicherheitsprobleme nehmen wir ernst.
+Sshore handles credentials and files on remote servers, so we take security issues seriously.
 
-## Sicherheitslücke melden
+## Reporting a vulnerability
 
-Bitte **kein öffentliches Issue** eröffnen. Nutze stattdessen die
-[private Meldung über GitHub](https://github.com/rene-herrmann/Sshore/security/advisories/new)
-("Report a vulnerability"). Beschreibe, wie sich das Problem nachstellen lässt und welche Version betroffen ist.
+Please **do not open a public issue**. Use
+[private reporting on GitHub](https://github.com/rene-herrmann/Sshore/security/advisories/new)
+("Report a vulnerability") instead. Describe how to reproduce the problem and which version is affected.
 
-Du bekommst eine Rückmeldung, sobald die Meldung geprüft wurde. Bitte gib uns angemessen Zeit für einen Fix, bevor du Details veröffentlichst.
+You will hear back once the report has been reviewed. Please give us reasonable time for a fix before publishing details.
 
-## Unterstützte Versionen
+## Supported versions
 
-Sicherheitskorrekturen erscheinen für die jeweils neueste veröffentlichte Version.
+Security fixes are released for the latest published version.
 
-## Sicherheitsmodell (Kurzfassung)
+## Security model (summary)
 
-- Der Renderer läuft ohne Node-Zugriff (`contextIsolation`, `sandbox`) und mit Content-Security-Policy. Der Main-Prozess akzeptiert IPC-Aufrufe nur von der eigenen Oberfläche und prüft alle Argumente.
-- Passwörter und Passphrasen verlassen den Main-Prozess nie und werden nur über den System-Schlüsselbund (`safeStorage`) gespeichert. Ist keiner verfügbar (z. B. Linux ohne Keyring), wird das Speichern abgelehnt statt im Klartext zu erfolgen.
-- Host-Keys werden per Fingerabdruck bestätigt und pro `host:port` gemerkt; Änderungen lösen eine deutliche Warnung aus.
-- Vom Server gelieferte Dateinamen werden geprüft (kein Path-Traversal beim Download oder Sync).
-- Datenverlust-Schutz: Übertragungen schreiben zuerst in eine temporäre Datei; lokales Löschen nutzt den Papierkorb und fragt nach, falls es keinen gibt.
+- The renderer runs without Node access (`contextIsolation`, `sandbox`) and with a Content Security Policy. The main process only accepts IPC calls from its own interface and checks all arguments.
+- Passwords and passphrases never leave the main process and are only stored through the system keychain (`safeStorage`). If none is available (e.g. Linux without a keyring), saving is refused instead of storing them in plain text.
+- Host keys are confirmed by fingerprint and remembered per `host:port`; changes trigger a clear warning.
+- File names delivered by the server are checked (no path traversal on download or sync).
+- Data loss protection: transfers write to a temporary file first; local deletion uses the trash and asks if there is none.

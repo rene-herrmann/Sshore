@@ -7,27 +7,24 @@ import { addQuitCheck, confirmQuit, resetDirtyCount } from './quit'
 import { sessions } from './sessions'
 import { store } from './store'
 import { transfers } from './transfer'
+import { msg, resolveLanguage, setLanguage } from '@shared/i18n'
 
-addQuitCheck(() =>
-  externalEditor.hasUnsynced()
-    ? 'Extern bearbeitete Dateien haben Änderungen, die noch nicht auf den Server hochgeladen wurden.'
-    : undefined
-)
+addQuitCheck(() => (externalEditor.hasUnsynced() ? msg().quitExternalEdits : undefined))
 
 const isMac = process.platform === 'darwin'
 const ignore = (): undefined => undefined
 
 /**
- * Beendet alles, was nur über die Oberfläche erreichbar ist: Sitzungen, Übertragungen, externe Bearbeitungen.
- * Verschwindet die Oberfläche (Fenster schließen, Neuladen, Beenden), dürfen sie nicht unsichtbar weiterlaufen.
- * Erst aufräumen, solange die Verbindungen noch stehen (Übertragungen entfernen ihre temporären Dateien, der externe
- * Editor seine Temp-Ordner), dann trennen und speichern. Gleichzeitige Aufrufe teilen sich denselben Lauf.
+ * Ends everything that is only reachable through the UI: sessions, transfers, external edits.
+ * If the UI goes away (window close, reload, quit), they must not keep running invisibly.
+ * Clean up first, while the connections are still up (transfers remove their temporary files, the external
+ * editor its temp folders), then disconnect and save. Concurrent calls share the same run.
  */
 let tearingDown: Promise<void> | null = null
 function tearDown(): Promise<void> {
-  sessions.dropPending() // auch bei einem laufenden Teardown: die Oberfläche, die verbinden wollte, ist erneut verschwunden
+  sessions.dropPending() // also during a running teardown: the UI that wanted to connect is gone again
   tearingDown ??= (async () => {
-    // Nur die Sitzungen der verschwundenen Oberfläche: eine, die währenddessen neu entsteht, gehört der neuen
+    // Only the sessions of the UI that went away: one created in the meantime belongs to the new one
     const ids = sessions.ids()
     await transfers.settle(3000).catch(ignore)
     await externalEditor.stopAll().catch(ignore)
@@ -62,29 +59,29 @@ function createWindow(): void {
   })
 
   win.once('ready-to-show', () => win.show())
-  // Probleme beim Laden des Datenspeichers anzeigen, sobald die Oberfläche ihre Ereignisse abonniert hat
+  // Show problems from loading the data store once the UI has subscribed to its events
   win.webContents.once('did-finish-load', () => {
     const warning = store.takeLoadWarning()
     if (warning) setTimeout(() => emit('toast', { kind: 'warning', text: warning }), 1000)
   })
 
-  // Warnung vor Datenverlust (ungespeicherte Editoren, laufende Übertragungen).
-  // Unter macOS beendet das Schließen des Fensters die App nicht, beendet aber alle Verbindungen (siehe `closed`).
+  // Warn about data loss (unsaved editors, running transfers).
+  // On macOS closing the window does not quit the app, but it ends all connections (see `closed`).
   win.on('close', (e) => {
     if (!confirmQuit(win, isMac ? 'window' : 'app')) e.preventDefault()
   })
-  // Offene Passwort-/Host-Key-Fragen enden, wenn die Oberfläche neu lädt oder verschwindet
+  // Pending password/host key prompts end when the UI reloads or goes away
   win.webContents.on('did-start-navigation', (e) => {
     if (e.isMainFrame && !e.isSameDocument) {
       cancelAllPrompts()
-      resetDirtyCount() // die neu geladene Oberfläche meldet ihren Stand selbst
-      void tearDown() // sie kennt die bisherigen Sitzungen nicht mehr
+      resetDirtyCount() // the reloaded UI reports its state itself
+      void tearDown() // it no longer knows the previous sessions
     }
   })
   win.on('closed', () => {
     cancelAllPrompts()
     resetDirtyCount()
-    void tearDown() // unter macOS läuft die App weiter, die Verbindungen dürfen es nicht
+    void tearDown() // on macOS the app keeps running, the connections must not
   })
 
   win.webContents.setWindowOpenHandler(({ url }) => {
@@ -100,8 +97,8 @@ function createWindow(): void {
 }
 
 /**
- * Ansichtsmenü ohne die Standard-Einträge zum Neuladen: Ein Neuladen beendet alle Verbindungen und Übertragungen
- * (siehe `did-start-navigation`) und fragt deshalb vorher nach. Entwicklerwerkzeuge gibt es nur in der Entwicklung.
+ * View menu without the default reload entries: a reload ends all connections and transfers
+ * (see `did-start-navigation`) and therefore asks first. Developer tools only exist in development.
  */
 function viewMenu(): MenuItemConstructorOptions {
   const reload =
@@ -113,11 +110,11 @@ function viewMenu(): MenuItemConstructorOptions {
       else w.webContents.reload()
     }
   return {
-    label: 'Ansicht',
+    label: msg().menuView,
     submenu: [
-      // Nicht Cmd/Strg+R: diese Taste aktualisiert die Dateiliste (FilePane)
-      { label: 'Neu laden', accelerator: 'CmdOrCtrl+Alt+R', click: reload(false) },
-      { label: 'Neu laden (ohne Cache)', accelerator: 'CmdOrCtrl+Alt+Shift+R', click: reload(true) },
+      // Not Cmd/Ctrl+R: that key refreshes the file list (FilePane)
+      { label: msg().menuReload, accelerator: 'CmdOrCtrl+Alt+R', click: reload(false) },
+      { label: msg().menuReloadNoCache, accelerator: 'CmdOrCtrl+Alt+Shift+R', click: reload(true) },
       ...(app.isPackaged ? [] : [{ role: 'toggleDevTools' as const }]),
       { type: 'separator' },
       { role: 'resetZoom' },
@@ -127,6 +124,12 @@ function viewMenu(): MenuItemConstructorOptions {
       { role: 'togglefullscreen' }
     ]
   }
+}
+
+/** Applies the configured UI language to everything the main process shows. */
+function applyLanguage(): void {
+  setLanguage(resolveLanguage(store.getSettings().language, app.getLocale()))
+  buildMenu()
 }
 
 function buildMenu(): void {
@@ -157,15 +160,16 @@ if (!gotLock) {
   })
 
   app.whenReady().then(async () => {
+    setLanguage(resolveLanguage('system', app.getLocale())) // for warnings raised while loading
     await store.load()
+    applyLanguage()
     nativeTheme.themeSource = store.getSettings().theme
 
-    // Die Oberfläche braucht keine Browser-Berechtigungen außer dem Schreiben in die Zwischenablage.
-    // (Die Content-Security-Policy steht als <meta>-Tag im gebauten index.html, siehe electron.vite.config.ts.)
+    // The UI needs no browser permissions other than writing to the clipboard.
+    // (The Content Security Policy is a <meta> tag in the built index.html, see electron.vite.config.ts.)
     electronSession.defaultSession.setPermissionRequestHandler((_wc, permission, cb) => cb(permission === 'clipboard-sanitized-write'))
 
-    registerIpc()
-    buildMenu()
+    registerIpc(applyLanguage)
     createWindow()
     app.on('activate', () => {
       if (BrowserWindow.getAllWindows().length === 0) createWindow()

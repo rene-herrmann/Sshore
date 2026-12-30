@@ -9,6 +9,8 @@ import { isPasswordPrompt } from './auth-prompts'
 import { type FsBackend, type LocalFs, RemoteFs, localFs } from './backends'
 import { ask, emit } from './prompts'
 import { store } from './store'
+import { msg } from '@shared/i18n'
+import { localizeError } from '@shared/errors'
 
 interface ResolvedConfig {
   name: string
@@ -48,7 +50,7 @@ function runCloseHooks(session: Session): void {
     try {
       cb()
     } catch {
-      /* ignorieren */
+      /* ignore */
     }
   }
 }
@@ -60,18 +62,18 @@ function agentSocket(): string | undefined {
 
 class SessionManager {
   private sessions = new Map<string, Session>()
-  /** Zählt Neuanfänge der Oberfläche: Verbindungen, die davor angefordert wurden, werden verworfen (siehe `dropPending`). */
+  /** Counts restarts of the UI: connections requested before are discarded (see `dropPending`). */
   private epoch = 0
-  /** Zeit bis zum Ende der Anmeldung; Wartezeit auf Eingaben des Benutzers (Host-Key, Passwort, Code) zählt nicht mit. */
+  /** Time until authentication completes; waiting for user input (host key, password, code) does not count. */
   connectTimeoutMs = 20_000
 
   get(id: string): Session {
     const s = this.sessions.get(id)
-    if (!s || s.closed) throw new Error('Verbindung nicht mehr aktiv')
+    if (!s || s.closed) throw new Error(msg().connectionInactive)
     return s
   }
 
-  /** Liefert das Dateisystem-Backend: 'local' oder eine Session-ID */
+  /** Returns the file system backend: 'local' or a session ID */
   fs(target: string): FsBackend {
     return target === 'local' ? localFs : this.get(target).remote
   }
@@ -97,7 +99,7 @@ class SessionManager {
       profileId: stored?.id,
       color: input.color
     }
-    // Ein gespeichertes Geheimnis wird nur an das Ziel gesendet, für das es gespeichert wurde.
+    // A stored secret is only sent to the destination it was stored for.
     const sameTarget = !!stored && stored.host === base.host && stored.port === base.port && stored.username === base.username
     let secret = input.secret ?? (sameTarget ? store.decryptSecret(stored) : undefined)
 
@@ -108,34 +110,34 @@ class SessionManager {
           username: base.username,
           kind: 'password'
         } satisfies Omit<PasswordPrompt, 'requestId'>)
-        if (r?.value === undefined) throw new Error('Abgebrochen')
+        if (r?.value === undefined) throw new Error(msg().cancelled)
         secret = r.value
       }
       base.password = secret
     } else if (input.authType === 'agent') {
-      if (!agentSocket()) throw new Error('Kein SSH-Agent gefunden (SSH_AUTH_SOCK ist nicht gesetzt)')
+      if (!agentSocket()) throw new Error(msg().noAgent)
     } else if (input.authType === 'key') {
-      if (!input.privateKeyPath) throw new Error('Kein privater Schlüssel angegeben')
+      if (!input.privateKeyPath) throw new Error(msg().noKey)
       const keyPath = input.privateKeyPath.replace(/^~(?=$|[\\/])/, homedir())
       let buf: Buffer
       try {
         buf = await fs.readFile(keyPath)
       } catch {
-        throw new Error(`Schlüsseldatei nicht lesbar: ${keyPath}`)
+        throw new Error(msg().keyUnreadable(keyPath))
       }
       let pass = secret
       for (let prompts = 0; ; prompts++) {
         const parsed = utils.parseKey(buf, pass)
         if (!(parsed instanceof Error)) break
-        if (!/passphrase|encrypted/i.test(parsed.message)) throw new Error(`Ungültiger Schlüssel: ${parsed.message}`)
-        if (prompts >= MAX_PASSPHRASE_PROMPTS) throw new Error('Passphrase falsch')
+        if (!/passphrase|encrypted/i.test(parsed.message)) throw new Error(msg().invalidKey(parsed.message))
+        if (prompts >= MAX_PASSPHRASE_PROMPTS) throw new Error(msg().wrongPassphrase)
         const r = await ask<{ value?: string }>('prompt:password', {
           host: base.host,
           username: base.username,
           kind: 'passphrase',
-          prompt: pass !== undefined ? 'Passphrase falsch – bitte erneut versuchen' : undefined
+          prompt: pass !== undefined ? msg().wrongPassphraseRetry : undefined
         } satisfies Omit<PasswordPrompt, 'requestId'>)
-        if (r?.value === undefined) throw new Error('Abgebrochen')
+        if (r?.value === undefined) throw new Error(msg().cancelled)
         pass = r.value
       }
       base.privateKey = buf
@@ -147,19 +149,19 @@ class SessionManager {
   private openClient(cfg: ResolvedConfig): Promise<{ client: Client; remote: RemoteFs; home: string }> {
     return new Promise((resolve, reject) => {
       const client = new Client()
-      // Eigener Socket und eigener Timer statt `readyTimeout` von ssh2: dessen Frist läuft auch, während der Benutzer
-      // den Host-Key bestätigt oder einen Code eingibt, und lässt sich nicht anhalten.
+      // Own socket and own timer instead of ssh2's `readyTimeout`: its deadline also runs while the user
+      // confirms the host key or enters a code, and it cannot be paused.
       const sock = net.connect({ host: cfg.host, port: cfg.port })
-      /** Beendet offene Abfragen dieser Verbindung, sobald sie scheitert. */
+      /** Ends this connection's open prompts as soon as it fails. */
       const askAbort = new AbortController()
       let settled = false
       let timer: NodeJS.Timeout | undefined
       const arm = (): void => {
         clearTimeout(timer)
         if (settled) return
-        timer = setTimeout(() => fail(new Error('Zeitüberschreitung beim Verbindungsaufbau')), this.connectTimeoutMs)
+        timer = setTimeout(() => fail(new Error(msg().connectTimeout)), this.connectTimeoutMs)
       }
-      /** Hält die Frist an, solange auf den Benutzer gewartet wird. */
+      /** Pauses the deadline while waiting for the user. */
       const whileAsking = async <T>(fn: () => Promise<T>): Promise<T> => {
         clearTimeout(timer)
         try {
@@ -173,7 +175,7 @@ class SessionManager {
         settled = true
         clearTimeout(timer)
         askAbort.abort()
-        sock.destroy() // `client.end()` allein beendet einen noch nicht verbundenen Socket nicht
+        sock.destroy() // `client.end()` alone does not end a socket that is not connected yet
         client.end()
         reject(e)
       }
@@ -200,13 +202,13 @@ class SessionManager {
             )
             answers.push(r?.value ?? '')
           }
-          if (!settled) finish(answers) // nach einem Fehlschlag gibt es niemanden mehr, der die Antwort braucht
+          if (!settled) finish(answers) // after a failure nobody needs the answer anymore
         })()
       })
 
       client.on('error', (e) => fail(e))
-      // Schließt der Server vor dem Handshake-Ende ohne Fehler, darf der Verbindungsaufbau nicht hängen bleiben
-      client.on('close', () => fail(new Error('Verbindung vom Server getrennt')))
+      // If the server closes before the handshake ends without an error, connecting must not hang
+      client.on('close', () => fail(new Error(msg().closedByServer)))
       client.on('ready', () => {
         client.sftp((err, sftp) => {
           if (err) return fail(err)
@@ -238,7 +240,7 @@ class SessionManager {
         keepaliveInterval: 15000,
         keepaliveCountMax: 4,
         hostHash: 'sha256',
-        // Asynchrone Variante (2 Parameter); die ssh2-Typen deklarieren hier fälschlich boolean
+        // Asynchronous variant (2 parameters); the ssh2 types wrongly declare boolean here
         hostVerifier: ((hex: string, callback: (valid: boolean) => void) => {
           void whileAsking(() => this.verifyHost(cfg, fingerprintOf(hex), askAbort.signal)).then(
             (ok) => !settled && callback(ok),
@@ -249,7 +251,7 @@ class SessionManager {
       try {
         client.connect(options)
       } catch (e) {
-        fail(e as Error) // z. B. ein Schlüssel, den ssh2 nicht lesen kann: Socket und Timer nicht liegen lassen
+        fail(e as Error) // e.g. a key ssh2 cannot read: do not leave socket and timer behind
       }
     })
   }
@@ -280,8 +282,8 @@ class SessionManager {
       runCloseHooks(session)
       emit('session:closed', { id: session.id, reason })
     }
-    client.on('close', () => onGone('Verbindung getrennt'))
-    client.on('error', (e) => onGone(e.message))
+    client.on('close', () => onGone(msg().connectionLost))
+    client.on('error', (e) => onGone(localizeError(e.message)))
   }
 
   private buildInfo(id: string, cfg: ResolvedConfig, home: string): SessionInfo {
@@ -299,8 +301,8 @@ class SessionManager {
   }
 
   /**
-   * Verwirft alle Verbindungen, die gerade aufgebaut werden. Verschwindet die Oberfläche (Neuladen, Fenster schließen),
-   * kann niemand mehr eine Sitzung übernehmen, die erst danach fertig wird.
+   * Discards all connections currently being established. If the UI goes away (reload, window close),
+   * nobody can take over a session that only finishes afterwards.
    */
   dropPending(): void {
     this.epoch++
@@ -312,7 +314,7 @@ class SessionManager {
     const { client, remote, home } = await this.openClient(cfg)
     if (epoch !== this.epoch) {
       client.end()
-      throw new Error('Abgebrochen')
+      throw new Error(msg().cancelled)
     }
     const id = randomUUID()
     const session: Session = {
@@ -329,21 +331,21 @@ class SessionManager {
     return session.info
   }
 
-  /** Stellt eine getrennte Session unter derselben ID wieder her. */
+  /** Restores a disconnected session under the same ID. */
   async reconnect(id: string): Promise<SessionInfo> {
     const old = this.sessions.get(id)
-    if (!old) throw new Error('Unbekannte Sitzung')
+    if (!old) throw new Error(msg().unknownSession)
     if (!old.closed) {
       old.closed = true
       runCloseHooks(old)
       old.client.end()
     }
     const { client, remote, home } = await this.openClient(old.config)
-    // Wurde die Sitzung während des Verbindens getrennt (oder läuft bereits eine andere Wiederverbindung),
-    // darf diese Verbindung nicht wieder eingetragen werden – sie wäre sonst ein unverwalteter Leak.
+    // If the session was disconnected while connecting (or another reconnect is already running),
+    // this connection must not be registered again – it would otherwise be an unmanaged leak.
     if (this.sessions.get(id) !== old) {
       client.end()
-      throw new Error('Verbindung wurde in der Zwischenzeit geschlossen')
+      throw new Error(msg().closedMeanwhile)
     }
     const session: Session = {
       id,
@@ -374,7 +376,7 @@ class SessionManager {
     return [...this.sessions.keys()]
   }
 
-  /** Trennt die genannten Sitzungen (Standard: alle). Bereits getrennte werden übergangen. */
+  /** Disconnects the given sessions (default: all). Already disconnected ones are skipped. */
   disconnectAll(ids: string[] = this.ids()): void {
     for (const id of ids) if (this.sessions.has(id)) this.disconnect(id)
   }

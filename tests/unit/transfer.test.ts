@@ -23,7 +23,7 @@ vi.mock('../../src/main/sessions', () => ({ sessions: { get: () => ({ remote: h.
 
 import { transfers } from '../../src/main/transfer'
 
-/** In-Memory-Gegenstelle für SFTP. */
+/** In-memory SFTP counterpart. */
 function fakeRemote(opts: { failDownload?: boolean; delayMs?: number; mode?: number; denyTemp?: boolean } = {}) {
   const files = new Map<string, string>()
   const removed: string[] = []
@@ -55,10 +55,10 @@ function fakeRemote(opts: { failDownload?: boolean; delayMs?: number; mode?: num
           read() {
             setTimeout(() => {
               if (opts.failDownload) {
-                this.push('TEIL')
-                this.destroy(new Error('Verbindung unterbrochen'))
+                this.push('PART')
+                this.destroy(new Error('Connection interrupted'))
               } else {
-                this.push(files.get(path) ?? 'NEU')
+                this.push(files.get(path) ?? 'NEW')
                 this.push(null)
               }
             }, opts.delayMs ?? 0)
@@ -101,7 +101,7 @@ function fakeRemote(opts: { failDownload?: boolean; delayMs?: number; mode?: num
 async function settle(timeoutMs = 5000): Promise<void> {
   const start = Date.now()
   while (transfers.hasPending()) {
-    if (Date.now() - start > timeoutMs) throw new Error('Transfers werden nicht fertig')
+    if (Date.now() - start > timeoutMs) throw new Error('Transfers do not finish')
     await new Promise((r) => setTimeout(r, 20))
   }
 }
@@ -117,8 +117,8 @@ afterEach(async () => {
   rmSync(dir, { recursive: true, force: true })
 })
 
-describe('settle je Verbindung', () => {
-  it('bricht nur die genannte Verbindung ab und weist danach neue Aufträge für sie ab', async () => {
+describe('settle per connection', () => {
+  it('cancels only the given connection and then rejects new jobs for it', async () => {
     h.remote = fakeRemote({ delayMs: 50 })
     const job = (n: string) => ({ localPath: join(dir, n), remotePath: `/r/${n}`, size: 3, mtime: Date.now() })
     transfers.enqueueFiles('a', 'download', [job('a.txt')])
@@ -128,30 +128,30 @@ describe('settle je Verbindung', () => {
     expect(byName('a.txt')?.status).toBe('cancelled')
     expect(byName('b.txt')?.status).not.toBe('cancelled')
 
-    transfers.enqueueFiles('a', 'download', [job('neu.txt')]) // Verbindung wird getrennt: nichts mehr einreihen
-    expect(byName('neu.txt')).toBeUndefined()
-    await expect(transfers.enqueue('a', 'download', ['/r/x'], dir)).rejects.toThrow(/getrennt/)
+    transfers.enqueueFiles('a', 'download', [job('new.txt')]) // connection is being closed: enqueue nothing
+    expect(byName('new.txt')).toBeUndefined()
+    await expect(transfers.enqueue('a', 'download', ['/r/x'], dir)).rejects.toThrow(/being closed/)
 
     transfers.release('a')
-    transfers.enqueueFiles('a', 'download', [job('danach.txt')])
-    expect(byName('danach.txt')).toBeDefined()
+    transfers.enqueueFiles('a', 'download', [job('after.txt')])
+    expect(byName('after.txt')).toBeDefined()
   })
 })
 
 describe('Download', () => {
-  it('ersetzt eine vorhandene Datei erst nach vollständiger Übertragung', async () => {
+  it('replaces an existing file only after a complete transfer', async () => {
     h.remote = fakeRemote()
     const local = join(dir, 'x.txt')
     writeFileSync(local, 'ORIGINAL')
     transfers.enqueueFiles('s', 'download', [{ localPath: local, remotePath: '/r/x.txt', size: 3, mtime: Date.now() }])
     await settle()
     expect(transfers.list()[0].status).toBe('done')
-    expect(readFileSync(local, 'utf8')).toBe('NEU')
-    expect(readdirSync(dir)).toEqual(['x.txt']) // keine .part-Reste
+    expect(readFileSync(local, 'utf8')).toBe('NEW')
+    expect(readdirSync(dir)).toEqual(['x.txt']) // no .part leftovers
   })
 
-  // Regression: früher wurde die Zieldatei sofort gekürzt und bei einem Fehler ganz gelöscht.
-  it('lässt das Original unangetastet, wenn die Übertragung scheitert', async () => {
+  // Regression: the target file used to be truncated immediately and deleted entirely on error.
+  it('leaves the original untouched if the transfer fails', async () => {
     h.remote = fakeRemote({ failDownload: true })
     const local = join(dir, 'x.txt')
     writeFileSync(local, 'ORIGINAL')
@@ -159,104 +159,104 @@ describe('Download', () => {
     await settle()
     const item = transfers.list()[0]
     expect(item.status).toBe('error')
-    expect(item.error).toContain('unterbrochen')
+    expect(item.error).toContain('interrupted')
     expect(readFileSync(local, 'utf8')).toBe('ORIGINAL')
     expect(readdirSync(dir)).toEqual(['x.txt'])
   })
 })
 
-describe('Rechte und Symlinks', () => {
+describe('Permissions and symlinks', () => {
   const posixOnly = process.platform !== 'win32'
 
-  it.skipIf(!posixOnly)('behält beim Ersetzen die Rechte der vorhandenen lokalen Datei', async () => {
+  it.skipIf(!posixOnly)('keeps the permissions of the existing local file when replacing it', async () => {
     h.remote = fakeRemote()
     const local = join(dir, 'run.sh')
     writeFileSync(local, '#!/bin/sh\n')
     chmodSync(local, 0o755)
     transfers.enqueueFiles('s', 'download', [{ localPath: local, remotePath: '/r/run.sh', size: 3, mtime: Date.now() }])
     await settle()
-    expect(readFileSync(local, 'utf8')).toBe('NEU')
+    expect(readFileSync(local, 'utf8')).toBe('NEW')
     expect(statSync(local).mode & 0o777).toBe(0o755)
   })
 
-  it.skipIf(!posixOnly)('schreibt bei einem lokalen Symlink in das eigentliche Ziel und behält den Link', async () => {
+  it.skipIf(!posixOnly)('writes to the actual target of a local symlink and keeps the link', async () => {
     h.remote = fakeRemote()
     const real = join(dir, 'real.txt')
     const link = join(dir, 'link.txt')
-    writeFileSync(real, 'ALT')
+    writeFileSync(real, 'OLD')
     symlinkSync(real, link)
     transfers.enqueueFiles('s', 'download', [{ localPath: link, remotePath: '/r/x', size: 3, mtime: Date.now() }])
     await settle()
     expect(lstatSync(link).isSymbolicLink()).toBe(true)
-    expect(readFileSync(real, 'utf8')).toBe('NEU')
+    expect(readFileSync(real, 'utf8')).toBe('NEW')
   })
 
-  it('übernimmt beim Upload die Rechte der vorhandenen Remote-Datei', async () => {
+  it('takes over the permissions of the existing remote file on upload', async () => {
     const remote = fakeRemote({ mode: 0o755 })
     h.remote = remote
-    remote.files.set('/r/deploy.sh', 'ALT')
+    remote.files.set('/r/deploy.sh', 'OLD')
     const local = join(dir, 'deploy.sh')
-    writeFileSync(local, 'NEU')
+    writeFileSync(local, 'NEW')
     transfers.enqueueFiles('s', 'upload', [{ localPath: local, remotePath: '/r/deploy.sh', size: 3, mtime: Date.now() }])
     await settle()
-    expect(remote.files.get('/r/deploy.sh')).toBe('NEU')
+    expect(remote.files.get('/r/deploy.sh')).toBe('NEW')
     expect(remote.modes.get('/r/deploy.sh')).toBe(0o755)
   })
 
-  it('lädt direkt hoch, wenn im Remote-Ordner keine Datei angelegt werden darf', async () => {
+  it('uploads directly if no file may be created in the remote folder', async () => {
     const remote = fakeRemote({ denyTemp: true })
     h.remote = remote
-    remote.files.set('/r/index.php', 'ALT')
+    remote.files.set('/r/index.php', 'OLD')
     const local = join(dir, 'index.php')
-    writeFileSync(local, 'NEU')
+    writeFileSync(local, 'NEW')
     transfers.enqueueFiles('s', 'upload', [{ localPath: local, remotePath: '/r/index.php', size: 3, mtime: 0 }])
     await settle()
     expect(transfers.list()[0].status).toBe('done')
-    expect(remote.files.get('/r/index.php')).toBe('NEU')
+    expect(remote.files.get('/r/index.php')).toBe('NEW')
   })
 })
 
 describe('settle', () => {
-  it('bricht alles ab und wartet, bis die temporären Dateien aufgeräumt sind', async () => {
+  it('cancels everything and waits until the temporary files are cleaned up', async () => {
     h.remote = fakeRemote({ delayMs: 200 })
     h.concurrency = 1
     const jobs = [0, 1, 2].map((i) => ({ localPath: join(dir, `s${i}`), remotePath: `/r/s${i}`, size: 3, mtime: 0 }))
     transfers.enqueueFiles('s', 'download', jobs)
-    await new Promise((r) => setTimeout(r, 30)) // erster Eintrag läuft
+    await new Promise((r) => setTimeout(r, 30)) // first entry is running
     await transfers.settle(2000)
     expect(transfers.list().every((t) => t.status === 'cancelled')).toBe(true)
-    expect(readdirSync(dir)).toEqual([]) // keine .part-Reste
+    expect(readdirSync(dir)).toEqual([]) // no .part leftovers
   })
 })
 
 describe('Upload', () => {
-  it('schreibt zuerst in eine temporäre Datei und ersetzt dann das Ziel', async () => {
+  it('writes to a temporary file first and then replaces the target', async () => {
     const remote = fakeRemote()
     h.remote = remote
-    remote.files.set('/r/up.txt', 'ALT')
+    remote.files.set('/r/up.txt', 'OLD')
     const local = join(dir, 'up.txt')
-    writeFileSync(local, 'NEUER INHALT')
+    writeFileSync(local, 'NEW CONTENT')
     transfers.enqueueFiles('s', 'upload', [{ localPath: local, remotePath: '/r/up.txt', size: 12, mtime: Date.now() }])
     await settle()
     expect(transfers.list()[0].status).toBe('done')
     expect([...remote.files.keys()]).toEqual(['/r/up.txt'])
-    expect(remote.files.get('/r/up.txt')).toBe('NEUER INHALT')
+    expect(remote.files.get('/r/up.txt')).toBe('NEW CONTENT')
   })
 
-  it('räumt die temporäre Datei auf und lässt das Ziel unberührt, wenn die Quelle fehlt', async () => {
+  it('cleans up the temporary file and leaves the target untouched if the source is missing', async () => {
     const remote = fakeRemote()
     h.remote = remote
-    remote.files.set('/r/up.txt', 'ALT')
-    transfers.enqueueFiles('s', 'upload', [{ localPath: join(dir, 'gibt-es-nicht'), remotePath: '/r/up.txt', size: 1, mtime: 0 }])
+    remote.files.set('/r/up.txt', 'OLD')
+    transfers.enqueueFiles('s', 'upload', [{ localPath: join(dir, 'does-not-exist'), remotePath: '/r/up.txt', size: 1, mtime: 0 }])
     await settle()
     expect(transfers.list()[0].status).toBe('error')
-    expect(remote.files.get('/r/up.txt')).toBe('ALT')
+    expect(remote.files.get('/r/up.txt')).toBe('OLD')
     expect(remote.removed.some((p) => p.endsWith('.part'))).toBe(true)
   })
 })
 
-describe('Warteschlange', () => {
-  it('begrenzt die Parallelität pro Verbindung', async () => {
+describe('Queue', () => {
+  it('limits concurrency per connection', async () => {
     const remote = fakeRemote({ delayMs: 30 })
     h.remote = remote
     h.concurrency = 2
@@ -267,7 +267,7 @@ describe('Warteschlange', () => {
     expect(remote.active.max).toBe(2)
   })
 
-  it('startet je Verbindung unabhängig (zwei Verbindungen = bis zu doppelt so viele)', async () => {
+  it('starts per connection independently (two connections = up to twice as many)', async () => {
     const remote = fakeRemote({ delayMs: 30 })
     h.remote = remote
     h.concurrency = 1
@@ -279,7 +279,7 @@ describe('Warteschlange', () => {
     expect(remote.active.max).toBe(2)
   })
 
-  it('bricht mit Verbindungsangabe nur deren Übertragungen ab und räumt nur deren Liste auf', async () => {
+  it('with a connection given, cancels only its transfers and clears only its list', async () => {
     h.remote = fakeRemote({ delayMs: 40 })
     h.concurrency = 1
     const mk = (p: string) => [0, 1].map((i) => ({ localPath: join(dir, `${p}${i}`), remotePath: `/r/${p}${i}`, size: 3, mtime: 0 }))
@@ -298,7 +298,7 @@ describe('Warteschlange', () => {
     expect(transfers.list().map((t) => t.sessionId)).toEqual(['b', 'b'])
   })
 
-  it('bricht wartende Einträge ab und wiederholt sie auf Wunsch', async () => {
+  it('cancels waiting entries and retries them on request', async () => {
     h.remote = fakeRemote({ delayMs: 40 })
     h.concurrency = 1
     const jobs = [0, 1].map((i) => ({ localPath: join(dir, `c${i}`), remotePath: `/r/c${i}`, size: 3, mtime: 0 }))
@@ -311,10 +311,10 @@ describe('Warteschlange', () => {
     transfers.retry(second.id)
     await settle()
     expect(transfers.list()[1].status).toBe('done')
-    expect(readFileSync(join(dir, 'c1'), 'utf8')).toBe('NEU')
+    expect(readFileSync(join(dir, 'c1'), 'utf8')).toBe('NEW')
   })
 
-  it('setzt beim Wiederholen die Zähler zurück (keine negative Geschwindigkeit)', async () => {
+  it('resets the counters on retry (no negative speed)', async () => {
     h.remote = fakeRemote({ failDownload: true })
     transfers.enqueueFiles('s', 'download', [{ localPath: join(dir, 'r'), remotePath: '/r/r', size: 10, mtime: 0 }])
     await settle()

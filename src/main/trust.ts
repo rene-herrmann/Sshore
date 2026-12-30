@@ -2,8 +2,8 @@ import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 
 /**
- * Nur die eigene Oberfläche (Dev-Server bzw. gebündelte index.html) darf IPC-Kanäle aufrufen.
- * Schützt davor, dass fremder Inhalt in einem Frame/Fenster Dateizugriffe oder Verbindungen auslöst.
+ * Only the app's own UI (dev server or bundled index.html) may call IPC channels.
+ * Protects against foreign content in a frame/window triggering file access or connections.
  */
 export function isTrustedUrl(url: string): boolean {
   try {

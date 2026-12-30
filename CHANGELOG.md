@@ -1,30 +1,36 @@
-# Änderungsprotokoll
+# Changelog
 
-Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionierung nach [SemVer](https://semver.org/lang/de/).
+Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versioning follows [SemVer](https://semver.org/).
 
-## [Unveröffentlicht]
+## [Unreleased]
+
+### Added
+- The interface is available in English and German; it follows the system language and can be changed in the settings.
+
+### Changed
+- Documentation, code comments and tests are now in English.
 
 ## [0.1.0] – 2026-12-04 (Initial preview version)
 
-Erste Vorschau von **Sshore**. Noch ohne Signierung/Notarisierung; ungetestet auf echten Windows-/macOS-Installationen.
+First preview of **Sshore**. Not signed/notarized yet; untested on real Windows/macOS installations.
 
-### Hinzugefügt
-- Verbindungsmanager mit Profilen, Lesezeichen, Passwort-, Schlüssel- und Tastatur-interaktiver Anmeldung sowie Host-Key-Prüfung.
-- Dual-Pane-Explorer (lokal und Server) mit Drag & Drop, Umbenennen, Löschen (lokal in den Papierkorb), Rechte ändern (auch rekursiv) und Verlauf.
-- Warteschlange für Übertragungen mit Parallelität pro Verbindung, Fortschritt, Abbrechen und Wiederholen.
-- Editor (Monaco) für lokale und Serverdateien sowie „Extern bearbeiten“ mit automatischem Hochladen beim Speichern.
-- Ordner-Synchronisation (Lokal → Server, Server → Lokal, Beidseitig) mit Vorschau, Konflikterkennung und bestätigtem Löschen.
-- Integriertes Terminal (SSH-Shell).
-- Tastaturbedienung und ARIA-Rollen für Profilliste, Tabs, Dateiliste und Übertragungsleiste.
+### Added
+- Connection manager with profiles, bookmarks, password, key and keyboard-interactive login and host key verification.
+- Dual-pane explorer (local and server) with drag & drop, rename, delete (local files go to the trash), permissions (also recursive) and history.
+- Transfer queue with per-connection concurrency, progress, cancel and retry.
+- Editor (Monaco) for local and server files and "Edit externally" with automatic upload on save.
+- Folder synchronization (local → server, server → local, both ways) with preview, conflict detection and confirmed deletion.
+- Built-in terminal (SSH shell).
+- Keyboard operation and ARIA roles for profile list, tabs, file list and transfer bar.
 
-### Sicherheit und Datensicherheit
-- Dateien werden atomar geschrieben (temporäre Datei + Austausch, lokal wie per SFTP): bei Fehler, Abbruch oder Verbindungsverlust bleibt das Original erhalten; Rechte und Symlinks bleiben erhalten.
-- Rückfragen vor Datenverlust: beim Trennen, Schließen, Neuladen und Beenden mit ungespeicherten Editor-Tabs, laufenden Übertragungen oder nicht hochgeladenen externen Änderungen; bei zwischenzeitlicher Änderung auf dem Server vor dem Überschreiben.
-- Namen aus Server-Antworten werden validiert (Pfad-Traversal, Windows-Sonderfälle); ausführbare Dateitypen werden erst nach Rückfrage geöffnet.
-- Gespeicherte Passwörter liegen im System-Schlüsselbund und werden nur an das Ziel gesendet, für das sie gespeichert wurden.
-- IPC-Aufrufe werden auf Absender und Argumente geprüft; strikte Content-Security-Policy; Browser-Berechtigungen werden verweigert.
-- Eine defekte Datenspeicher-Datei wird gesichert (`.corrupt-…`), statt überschrieben zu werden.
+### Security and data safety
+- Files are written atomically (temporary file + swap, locally and via SFTP): on error, cancellation or connection loss the original is kept; permissions and symlinks are preserved.
+- Confirmation before data loss: when disconnecting, closing, reloading and quitting with unsaved editor tabs, running transfers or external changes not uploaded; before overwriting a file changed on the server in the meantime.
+- Names from server responses are validated (path traversal, Windows special cases); executable file types are only opened after confirmation.
+- Stored passwords live in the system keychain and are only sent to the destination they were stored for.
+- IPC calls are checked for sender and arguments; strict Content Security Policy; browser permissions are denied.
+- A corrupt data store file is backed up (`.corrupt-…`) instead of being overwritten.
 
-### Entwicklung
-- Lint und Formatierung mit [Biome](https://biomejs.dev); Unit-Tests für die Kernlogik und Integrationstests gegen einen lokalen OpenSSH-Server; CI führt Lint, Typecheck und Tests aus.
-- Demo-Modus mit Mock-API (`npm run build:demo`), im Produktivbuild deaktiviert.
+### Development
+- Linting and formatting with [Biome](https://biomejs.dev); unit tests for the core logic and integration tests against a local OpenSSH server; CI runs lint, typecheck and tests.
+- Demo mode with a mock API (`npm run build:demo`), disabled in production builds.

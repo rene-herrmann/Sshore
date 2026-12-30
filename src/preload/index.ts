@@ -74,7 +74,7 @@ const api: SshoreApi = {
   },
   answer: (requestId, value) => ipcRenderer.send('prompt:answer', requestId, value),
   on: (channel, cb) => {
-    // nur bekannte Kanäle durchreichen
+    // only pass through known channels
     if (!EVENT_CHANNELS.includes(channel)) return () => undefined
     const listener = (_e: unknown, ...args: unknown[]): void => (cb as (...a: unknown[]) => void)(...args)
     ipcRenderer.on(channel, listener)

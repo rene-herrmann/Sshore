@@ -1,6 +1,6 @@
 version: 2
 updates:
-  # Je Ökosystem höchstens ein gesammelter PR pro Monat (statt eines PRs je Paket)
+  # At most one grouped PR per ecosystem and month (instead of one PR per package)
   - package-ecosystem: npm
     directory: /
     schedule:
